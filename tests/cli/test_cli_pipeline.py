@@ -44,15 +44,22 @@ def test_run_ask_invalid_kb_dir(tmp_path: Path) -> None:
 
 @patch(
     "src.cli.pipeline.build_augmented",
-    return_value=([{"role": "user", "content": "x"}], []),
+    return_value=(
+        [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "assembled prompt"},
+        ],
+        [],
+    ),
 )
 @patch("src.cli.pipeline.retrieve_from_index", return_value=[])
 @patch("src.cli.pipeline.ChunkIndex.from_directory")
-def test_run_ask_dry_run(
+def test_run_ask_dry_run_prints_messages(
     _idx: MagicMock,
     _rv: MagicMock,
     _bm: MagicMock,
     tmp_path: Path,
+    capsys,
 ) -> None:
     kb = tmp_path / "kb"
     kb.mkdir()
@@ -70,6 +77,10 @@ def test_run_ask_dry_run(
         retriever="bm25",
     )
     assert run_ask(ctx) == 0
+    out = capsys.readouterr().out
+    assert "--- system ---" in out
+    assert "assembled prompt" in out
+
 
 
 @patch("src.cli.pipeline.generate_answer", return_value="  ok  ")

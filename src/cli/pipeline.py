@@ -67,6 +67,11 @@ def run_ask(ctx: AskContext) -> int:
 
     if ctx.dry_run:
         _eprint(f"dry-run: skipped LLM call, {len(messages)} message(s).")
+        for msg in messages:
+            role = msg.get("role", "?")
+            print(f"--- {role} ---")
+            print(msg.get("content", ""))
+            print()
         return 0
 
     answer = generate_answer(

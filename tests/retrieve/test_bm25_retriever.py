@@ -31,7 +31,16 @@ def test_retrieve_returns_scored_hits() -> None:
     hits = r.retrieve("fibonacci")
     assert len(hits) >= 1
     assert hits[0].source == "A.md"
-    assert hits[0].score >= 0.0
+
+
+def test_retrieve_drops_zero_score_padding() -> None:
+    r = BM25Retriever(_chunks(), RetrievalConfig(top_k=5))
+    hits = r.retrieve("zzzznotawordxyz")
+    assert hits == []
+    real = r.retrieve("fibonacci")
+    assert real
+    assert real[0].source == "A.md"
+
 
 
 def test_retrieve_respects_min_score() -> None:

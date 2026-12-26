@@ -50,6 +50,10 @@ knowledge_base/*.md
 5. **No grounded citation contract.** Context headers show `source` / `heading_path`, but answers are free text with no structured citation IDs or post-check.
 6. **Monolithic LLM binding.** `llm_client` owns dotenv, OpenAI client construction, and chat call. No provider protocol for mocks or alternate backends.
 7. **Package layout debt.** Project name `rag-practice1`, PascalCase module `MarkdownSplitter.py`, `docs/` referenced in README but **gitignored and missing**, scripts duplicate CLI path-hacking.
+8. **H1 mega-chunks with last-heading labels.** Nested H2/H3 never became retrieval units; `heading` / `heading_path` tracked the *last* nested title while the body was the whole H1 slab — so labels routinely disagreed with content (e.g. Prim label wrapping Kahn/topological-sort text). H4+ headings (500+) stayed as body noise.
+9. **Zero-score top-k fill.** Default `min_score=0.0` kept BM25 zeros, so nonsense queries still returned five hits.
+10. **`--dry-run` did not print the assembled prompt** despite README claiming prompt inspection; only a stderr count line was emitted.
+11. **Line-coverage theater.** Unit tests hit ~100% of `src/` branches while locking almost no retrieval *quality* (no golden queries, no chunk-identity assertions). `.coveragerc` measured only `src/chunking`.
 
 ### 2.2 Outdated RAG practices (vs 2026 baseline)
 
@@ -159,13 +163,21 @@ Chunks ──► Index ───┤                            ├──► RRF 
 - Metrics: `recall_at_k`, `mrr`, `groundedness_score`.
 - All tests use `HashEmbeddingProvider` + `FakeLLMProvider` — **no external API keys required**.
 
-### 3.6 Hygiene actions
+### 3.6 Chunking correctness (P0 follow-up)
+
+- Every H1–H3 opens its own section (no more H1 mega-chunks swallowing nested headings).
+- Section title is prefixed into chunk `text` so generation and sparse/dense index see the label.
+- Preamble lines before the first heading are retained as a `<preamble>` chunk.
+- BM25 drops exact zero-score padding; `--dry-run` prints system/user messages to stdout.
+
+### 3.7 Hygiene actions
 
 - Stop tracking KB binaries (pictures, PDFs, asset folders, `.DS_Store`); keep Markdown notes.
 - Stop ignoring `docs/` (or make README self-contained — this branch favors a self-contained README + this audit).
 - Align package metadata with repository name (`rag-second-brain`).
 - Slim scripts to thin wrappers over library entry points.
 - Strict typing, lean comments, structured errors.
+- Declare `httpx` in dev deps (tests import it); measure coverage over all of `src/`.
 
 ### 3.7 Non-goals (explicit)
 

@@ -1,6 +1,8 @@
 [run]
 branch = True
-source = src/chunking
+source = src
+omit =
+    */__main__.py
 
 [report]
 show_missing = True

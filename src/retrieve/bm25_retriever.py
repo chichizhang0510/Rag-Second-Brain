@@ -59,9 +59,14 @@ class BM25Retriever:
         ranked = sorted(enumerate(scores), key=lambda x: x[1], reverse=True)
 
         hits: list[RetrievalHit] = []
+        q_set = set(q_tokens)
         for idx, score in ranked[:top_k]:
             score_f = float(score)
             if score_f < self.config.min_score:
+                continue
+            # Drop zero-score docs with no query-token overlap (nonsense top-k padding).
+            # Keep IDF-edge zeros that still share tokens (tiny corpora can yield score 0.0).
+            if score_f == 0.0 and not q_set.intersection(self._corpus_tokens[idx]):
                 continue
             c = self.chunks[idx]
             hits.append(

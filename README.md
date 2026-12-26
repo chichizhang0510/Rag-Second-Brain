@@ -62,7 +62,7 @@ Create a `.env` in the repo root (never commit it):
 # Hybrid retrieve + generate
 rag-ask --question "什么是拓扑排序？" --language zh
 
-# Inspect retrieval without calling the model
+# Inspect retrieval + assembled prompt without calling the model
 rag-ask --question "What is topological sorting?" --dry-run --debug
 
 # Force BM25-only or dense-only
