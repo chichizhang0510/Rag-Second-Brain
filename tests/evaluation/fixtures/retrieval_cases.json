@@ -1,0 +1,10 @@
+[
+  {
+    "case_id": "fibonacci-basic",
+    "query": "fibonacci memoization",
+    "question": "What is memoization for Fibonacci?",
+    "relevant_chunk_ids": [],
+    "language": "en",
+    "notes": "relevant ids filled at runtime from index in test_harness"
+  }
+]

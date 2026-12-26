@@ -1,6 +1,12 @@
-"""Prompt augmentation layer for RAG."""
+"""Prompt augmentation and citation tracking."""
 
-from src.augment.builder import build_messages
-from src.augment.types import AugmentOptions
+from src.augment.builder import build_augmented, build_citations, build_messages
+from src.augment.types import AugmentOptions, Citation
 
-__all__ = ["build_messages", "AugmentOptions"]
+__all__ = [
+    "AugmentOptions",
+    "Citation",
+    "build_messages",
+    "build_citations",
+    "build_augmented",
+]

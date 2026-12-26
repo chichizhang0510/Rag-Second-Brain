@@ -1,128 +1,114 @@
-# rag-practice1
+# Rag-Second-Brain
 
-练习项目：**RAG M1** — Markdown 分块、**BM25** 检索、上下文拼 prompt（augment），以及通过 **OpenAI 兼容 API** 生成回答。
+Personal knowledge-base RAG: Markdown ingest → **hybrid retrieval** (BM25 + dense vectors + RRF) → citation-aware prompting → OpenAI-compatible generation, with an offline **evaluation harness**.
 
-分发名与包配置见根目录 [`pyproject.toml`](pyproject.toml)；更细的打包与 `src` 布局说明见 [`docs/design/Pyproject_Toml_Design.md`](docs/design/Pyproject_Toml_Design.md)。
+See [`ARCHITECTURE_AUDIT.md`](ARCHITECTURE_AUDIT.md) for the M1 bottleneck analysis and the modernization design behind this layout.
 
-## 环境要求
+## Architecture
 
-- **Python** ≥ 3.10
+```
+knowledge_base/*.md
+        │
+        ▼
+  chunking (heading-aware Markdown)
+        │
+        ▼
+  ChunkIndex  ──►  BM25  ──┐
+                 dense   ──┼──► RRF ──► optional rerank ──► hits
+                           │
+                           ▼
+              augment + citation markers [n]
+                           │
+                           ▼
+              LLMProvider (OpenAI or Fake for tests)
+```
 
-## 快速开始
+| Package | Role |
+| --- | --- |
+| `src/chunking/` | Pluggable Markdown split → `Chunk` |
+| `src/embeddings/` | `EmbeddingProvider` (`Hash` offline, OpenAI optional) |
+| `src/index/` | Build-once in-memory corpus + vectors |
+| `src/retrieve/` | BM25, dense cosine, **RRF fusion**, optional rerank |
+| `src/augment/` | Context budget + grounded citation table |
+| `src/llm_client/` | `LLMProvider` protocol + OpenAI / Fake |
+| `src/evaluation/` | Recall@k, MRR, groundedness |
+| `src/config/` | Structured `RagSettings` from env |
+| `src/cli/` | `rag-ask` entrypoint |
 
-### 1. 创建虚拟环境并安装
+## Requirements
+
+- Python ≥ 3.10
+
+## Quickstart
 
 ```bash
-cd /path/to/rag_practice1
 python -m venv .venv
 source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -U pip
 pip install -e ".[dev]"
 ```
 
-也可仅用依赖文件（测试依赖已写在 `requirements.txt` 中）：
+Create a `.env` in the repo root (never commit it):
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | for live generation | API key |
+| `OPENAI_BASE_URL` | optional | OpenAI-compatible endpoint |
+| `OPENAI_MODEL` | optional | default `gpt-4o-mini` |
+| `RAG_RETRIEVER_MODE` | optional | `hybrid` (default), `bm25`, or `dense` |
+| `RAG_ENABLE_RERANK` | optional | `true` to enable lexical rerank |
 
 ```bash
-pip install -r requirements.txt
-# 若要以包方式运行 CLI，仍建议：pip install -e .
+# Hybrid retrieve + generate
+rag-ask --question "什么是拓扑排序？" --language zh
+
+# Inspect retrieval without calling the model
+rag-ask --question "What is topological sorting?" --dry-run --debug
+
+# Force BM25-only or dense-only
+rag-ask --question "..." --retriever bm25 --dry-run
+rag-ask --question "..." --retriever dense --dry-run --rerank
 ```
 
-### 2. 配置 API 与模型
-
-在仓库根目录创建 `.env`（勿提交；已在 `.gitignore` 中忽略）。变量说明见 [`docs/Environment_Setup_Guide.md`](docs/Environment_Setup_Guide.md)。
-
-**常用变量：**
-
-| 变量 | 说明 |
-| --- | --- |
-| `OPENAI_API_KEY` | 必填（非 `--dry-run` 调用模型时）。 |
-| `OPENAI_BASE_URL` | 可选；自定义 OpenAI 兼容端点。 |
-| `OPENAI_MODEL` | 可选；未传 `--model` 时使用。 |
-| `OPENAI_TEMPERATURE` | 可选；未传 `--temperature` 时使用。 |
-| `OPENAI_MAX_TOKENS` | 可选；未传 `--max-tokens` 时使用。 |
-| `OPENAI_TIMEOUT` | 可选；请求超时（秒）。 |
-
-代码内默认值（环境未覆盖时）可参考 `src/llm_client/config.py`（如模型默认 `gpt-4o-mini`）。
-
-### 3. 运行 CLI
-
-安装可编辑包后，可使用控制台脚本 **`rag-ask`**（定义在 `[project.scripts]`）：
+Equivalent module entry:
 
 ```bash
-rag-ask --question "什么是拓扑排序？"
+python -m src.cli --question "What is memoization?" --dry-run
 ```
 
-等价入口：
+Offline demos and tests use `HashEmbeddingProvider` (deterministic feature hashing). For production quality, wire `OpenAIEmbeddingProvider` with a real embedding model.
+
+## Evaluation
 
 ```bash
-python -m src.cli --question "什么是拓扑排序？"
+python -m pytest tests/evaluation -q
 ```
 
-**知识库目录**：默认使用仓库下的 [`knowledge_base/`](knowledge_base/)（Markdown）。可用 `--kb-dir` 指向其他根目录。
+The harness (`src/evaluation/`) scores:
 
-**不调模型、只看检索与拼好的 prompt**：
+- **Recall@k** / **MRR** against labeled relevant `chunk_id`s
+- **Groundedness** — every `[n]` citation in the answer must map to a retrieved hit
 
-```bash
-rag-ask --question "什么是拓扑排序？" --dry-run
-```
+All evaluation tests run with `FakeLLMProvider` and hash embeddings — **no API keys required**.
 
-**检索调试**（分数、路径、chunk 等打到 stderr）：
-
-```bash
-rag-ask --question "..." --debug
-```
-
-### CLI 参数摘要
-
-| 参数 | 说明 |
-| --- | --- |
-| `--question` | **必填**；用户问题，进入 augment / 最终 prompt。 |
-| `--query` | 可选；BM25 检索用语；省略则与 `--question` 相同。 |
-| `--kb-dir` | 可选；知识库根路径；默认 `<repo>/knowledge_base`。 |
-| `--top-k` | 检索条数，默认 `5`。 |
-| `--language` | `zh` 或 `en`，默认 `en`。 |
-| `--model` / `--temperature` / `--max-tokens` | 传给生成逻辑；部分可与环境变量配合。 |
-| `--debug` | 打印检索调试信息。 |
-| `--dry-run` | 不调用 LLM，仅构建消息。 |
-
-更完整的流水线与设计说明见 [`docs/design/CLI_System_Design.md`](docs/design/CLI_System_Design.md) 与 [`docs/instructions/CLI_E2E_Implementation_Manual.md`](docs/instructions/CLI_E2E_Implementation_Manual.md)。
-
-## 开发与测试
-
-**运行全部测试**（与当前解释器一致，建议使用 `python -m pytest`）：
+## Development
 
 ```bash
 python -m pytest
+python -m pytest --cov=src --cov-report=term-missing
 ```
 
-**仅测 CLI 并查看覆盖率**（示例）：
+Preview scripts (optional):
 
 ```bash
-python -m pytest tests/cli --cov=src/cli --cov-report=term-missing
+python scripts/retrieve_augment_preview.py --query "fibonacci" --question "What is memoization?"
+python scripts/export_kb_preview.py
 ```
 
-`pytest` 配置见 [`pytest.ini`](pytest.ini)（`pythonpath = .`，测试目录为 `tests/`）。
+## Knowledge base
 
-## 仓库结构（概要）
+`knowledge_base/` holds Markdown notes used as the corpus. Large binaries (images, PDFs, asset folders) are gitignored; they are not ingested by the Markdown loader.
 
-| 路径 | 作用 |
-| --- | --- |
-| `src/cli/` | 命令行入口、参数解析、流水线编排 |
-| `src/chunking/` | Markdown 分块 |
-| `src/retrieve/` | BM25 检索与流水线 |
-| `src/augment/` | 上下文与 prompt 构建 |
-| `src/llm_client/` | OpenAI 兼容客户端与配置 |
-| `knowledge_base/` | 示例 Markdown 语料 |
-| `tests/` | 各模块单元测试 |
-| `docs/` | 设计说明、实施手册、复盘与环境文档 |
-| `scripts/` | 辅助脚本 |
+## License / status
 
-## 文档索引
-
-- **环境与密钥**：[`docs/Environment_Setup_Guide.md`](docs/Environment_Setup_Guide.md)
-- **打包与 `pyproject.toml`**：[docs/design/Pyproject_Toml_Design.md](docs/design/Pyproject_Toml_Design.md)
-- **CLI 设计**：[docs/design/CLI_System_Design.md](docs/design/CLI_System_Design.md)
-- **整体计划**：[docs/plan/Plan.md](docs/plan/Plan.md)
-- **M1 复盘（架构与检索策略）**：[docs/problems/RAG_M1_Retrospective.md](docs/problems/RAG_M1_Retrospective.md)
-
-各子模块（分块、检索、增强、生成）的实施手册在 `docs/instructions/` 下，可按文件名对应功能查阅。
+Portfolio / practice project. Version `0.2.0` — hybrid retrieval + eval harness.

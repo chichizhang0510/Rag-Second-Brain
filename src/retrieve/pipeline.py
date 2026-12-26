@@ -1,32 +1,96 @@
-"""
-Retrieve hits from a directory of chunks.
-
-对接 chunking 的入口函数。
-保持“简洁可替换”：之后你可以新增 EmbeddingRetriever，只替换 pipeline 内部构造逻辑。
-
-pipeline 本质 是一个编排层（orchestration layer）：
-- 负责把多个步骤按顺序串起来，把顺序明确下来，避免每个调用方自己拼流程时拼错。
-- 负责模块对外的“高层入口”，外部不想关心内部细节，只想一句话调用。
-- 尽量不放复杂业务细节（细节在子模块里）
-- 以后换检索实现：只需要替换 pipeline 内部的 retriever 构造逻辑，不需要改动 pipeline 的对外接口。
-
-chunking/pipeline.py：一个完整子流程（读取 + 切分 + 聚合） 目录 -> 逐文件 split -> 聚合 chunks。
-retrieve/pipeline.py：一个完整子流程（准备语料 + 打分 + 过滤）query + 目录 -> build chunks -> 构建 retriever -> 返回 hits
-"""
+"""Hybrid retrieval orchestration: BM25 + dense + RRF (+ optional rerank)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from src.chunking.pipeline import build_chunks_from_directory
+from src.embeddings.hash_provider import HashEmbeddingProvider
+from src.embeddings.protocol import EmbeddingProvider
+from src.index.corpus import ChunkIndex
 from src.retrieve.bm25_retriever import BM25Retriever
+from src.retrieve.dense_retriever import DenseRetriever
+from src.retrieve.fusion import reciprocal_rank_fusion
+from src.retrieve.rerank import LexicalOverlapReranker, Reranker
 from src.retrieve.types import RetrievalConfig, RetrievalHit
+
+
+def _candidate_k(config: RetrievalConfig) -> int:
+    return max(config.fusion_k, config.top_k)
+
+
+def retrieve_from_index(
+    query: str,
+    index: ChunkIndex,
+    config: RetrievalConfig | None = None,
+    *,
+    embedding_provider: EmbeddingProvider | None = None,
+    reranker: Reranker | None = None,
+) -> list[RetrievalHit]:
+    """Retrieve over a pre-built ChunkIndex (preferred hot path)."""
+    config = config or RetrievalConfig()
+    mode = (config.mode or "hybrid").lower()
+    if mode not in {"bm25", "dense", "hybrid"}:
+        raise ValueError(f"unsupported retriever mode: {mode}")
+
+    cand_cfg = RetrievalConfig(
+        top_k=_candidate_k(config),
+        min_score=config.min_score,
+        max_chunk_chars=config.max_chunk_chars,
+        include_heading_in_index_text=config.include_heading_in_index_text,
+        mode=mode,
+        fusion_k=config.fusion_k,
+        rrf_k=config.rrf_k,
+        enable_rerank=config.enable_rerank,
+    )
+
+    lists: list[list[RetrievalHit]] = []
+
+    if mode in {"bm25", "hybrid"}:
+        sparse = BM25Retriever(index, cand_cfg)
+        lists.append(sparse.retrieve(query))
+
+    if mode in {"dense", "hybrid"}:
+        provider = embedding_provider or index.embedding_provider or HashEmbeddingProvider()
+        dense = DenseRetriever(index, provider, cand_cfg)
+        lists.append(dense.retrieve(query))
+
+    if mode == "bm25":
+        hits = lists[0][: config.top_k]
+    elif mode == "dense":
+        hits = lists[0][: config.top_k]
+    else:
+        hits = reciprocal_rank_fusion(lists, rrf_k=config.rrf_k, top_k=config.top_k)
+
+    if config.enable_rerank:
+        rr = reranker or LexicalOverlapReranker()
+        hits = rr.rerank(query, hits, top_k=config.top_k)
+
+    return hits
+
 
 def retrieve_from_directory(
     query: str,
     kb_dir: Path,
     config: RetrievalConfig | None = None,
+    *,
+    embedding_provider: EmbeddingProvider | None = None,
+    reranker: Reranker | None = None,
 ) -> list[RetrievalHit]:
-    chunks = build_chunks_from_directory(kb_dir)
-    retriever = BM25Retriever(chunks, config)
-    return retriever.retrieve(query)
+    """Convenience: build an ephemeral index then retrieve."""
+    config = config or RetrievalConfig()
+    provider = embedding_provider
+    if provider is None and (config.mode or "hybrid").lower() in {"dense", "hybrid"}:
+        provider = HashEmbeddingProvider()
+    index = ChunkIndex.from_directory(
+        kb_dir,
+        max_chunk_chars=config.max_chunk_chars,
+        embedding_provider=provider if (config.mode or "hybrid").lower() != "bm25" else None,
+        include_heading=config.include_heading_in_index_text,
+    )
+    return retrieve_from_index(
+        query,
+        index,
+        config,
+        embedding_provider=provider,
+        reranker=reranker,
+    )

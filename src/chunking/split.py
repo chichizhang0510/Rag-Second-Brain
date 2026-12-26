@@ -6,7 +6,7 @@ import logging
 from pathlib import Path
 
 from src.chunking.chunk_build import append_no_heading_chunks
-from src.chunking.MarkdownSplitter import MarkdownSplitter
+from src.chunking.markdown_splitter import MarkdownSplitter
 from src.chunking.types import Chunk
 
 logger = logging.getLogger(__name__)
