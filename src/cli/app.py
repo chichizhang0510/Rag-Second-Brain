@@ -184,16 +184,8 @@ def _cmd_search(args: argparse.Namespace) -> int:
         file_types=tuple(args.file_type or ()),
         tags=tuple(args.tag or ()),
     )
-    from src.embeddings.hash_provider import HashEmbeddingProvider
-
-    use_ce_pool = (
-        args.llm in {"auto", "local"}
-        and not isinstance(provider, HashEmbeddingProvider)
-        and not args.rerank
-    )
-    fetch_k = max(args.top_k, 14 if len(index) > 100 else 8) if use_ce_pool else args.top_k
     cfg = RetrievalConfig(
-        top_k=fetch_k,
+        top_k=args.top_k,
         mode=args.mode,
         enable_rerank=args.rerank,
         rerank_backend=args.rerank_backend,
@@ -621,7 +613,7 @@ def build_rag_parser() -> argparse.ArgumentParser:
     p_ask.add_argument("--dry-run", action="store_true")
     p_ask.set_defaults(func=_cmd_ask)
 
-    p_chat = sub.add_parser("chat", help="Interactive Q&A session (keeps model loaded for ~10ms queries).")
+    p_chat = sub.add_parser("chat", help="Interactive Q&A session (keeps embedding and reranker models loaded in memory).")
     _add_common(p_chat)
     p_chat.add_argument("--mode", default="hybrid", choices=("bm25", "dense", "hybrid"))
     p_chat.add_argument("--top-k", type=int, default=5)
