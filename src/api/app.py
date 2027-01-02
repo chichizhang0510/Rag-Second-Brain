@@ -43,15 +43,56 @@ def _has_cjk(text: str) -> bool:
     return any("\u4e00" <= ch <= "\u9fff" for ch in text)
 
 
-def _relevance_label(rank: int, score: float, top_score: float) -> str:
-    if top_score <= 0:
-        return "Low"
-    ratio = score / top_score
-    if rank == 1 or ratio >= 0.85:
-        return "High"
-    if ratio >= 0.55:
-        return "Medium"
-    return "Low"
+def _compute_true_relevance_labels(
+    question: str,
+    hits: list,
+    *,
+    cited_set: set[int],
+    abstained: bool,
+    embedding_provider: EmbeddingProvider,
+) -> list[str]:
+    """Compute per-source relevance labels from true query-passage similarity rather than RRF rank ratios."""
+    if not hits:
+        return []
+    from src.embeddings.hash_provider import HashEmbeddingProvider
+    from src.retrieve.tokenize import tokenize
+
+    q_toks = set(tokenize(question))
+    use_sem = not isinstance(embedding_provider, HashEmbeddingProvider)
+    sims: list[float] = [0.0] * len(hits)
+    if use_sem:
+        texts = [question] + [f"{h.heading} {clean_text_for_display(h.text, max_chars=800)}" for h in hits]
+        vecs = embedding_provider.embed(texts)
+        q_vec = vecs[0]
+        sims = [float(x) for x in (vecs[1:] @ q_vec)]
+
+    labels: list[str] = []
+    for idx, hit in enumerate(hits, start=1):
+        is_cited = idx in cited_set
+        h_toks = set(tokenize(f"{hit.heading} {hit.text}"))
+        lex = len(q_toks & h_toks) / max(1, len(q_toks)) if q_toks else 0.0
+        rel = (0.75 * sims[idx - 1] + 0.25 * lex) if use_sem else lex
+
+        if abstained:
+            # When the system abstained, no passage had sufficient evidence to be High
+            label = "Medium" if (use_sem and rel >= 0.45) else "Low"
+        elif is_cited:
+            if (use_sem and rel >= 0.50) or (not use_sem and rel >= 0.35):
+                label = "High"
+            elif (use_sem and rel >= 0.36) or (not use_sem and rel >= 0.18):
+                label = "Medium"
+            else:
+                label = "Low"
+        else:
+            # Uncited passages require a genuinely strong match to be High
+            if (use_sem and rel >= 0.62) or (not use_sem and rel >= 0.50):
+                label = "High"
+            elif (use_sem and rel >= 0.44) or (not use_sem and rel >= 0.25):
+                label = "Medium"
+            else:
+                label = "Low"
+        labels.append(label)
+    return labels
 
 
 class QueryRequest(BaseModel):
@@ -395,6 +436,31 @@ def create_app(
             filter=None if filt.is_empty() else filt,
         )
 
+        lang = ("zh" if _has_cjk(req.question) else "en") if req.language == "auto" else req.language
+        if len(state.index) == 0:
+            exts = ", ".join(sorted(SUPPORTED_EXTENSIONS))
+            empty_msg = (
+                f"当前知识库索引为空（目录 {state.kb_dir.name} 中没有受支持的 {exts} 笔记文件）。请先添加笔记并点击同步。"
+                if lang == "zh"
+                else f"The knowledge base index is empty — no supported files ({exts}) were found in {state.kb_dir.name}. Add notes and click Sync."
+            )
+            return QueryResponse(
+                question=req.question,
+                answer=empty_msg,
+                llm_backend=req.llm_backend,
+                mode=req.mode,
+                reranked=req.enable_rerank,
+                grounded=False,
+                evidence_strength="none",
+                citation_precision=1.0,
+                abstained=True,
+                cited_indices=[],
+                retrieval_ms=0.0,
+                generation_ms=0.0,
+                total_ms=round((time.perf_counter() - t_start) * 1000.0, 2),
+                citations=[],
+            )
+
         t_ret0 = time.perf_counter()
         try:
             hits = retrieve_from_index(
@@ -407,7 +473,6 @@ def create_app(
             raise HTTPException(status_code=500, detail=f"Retrieval failed: {exc}") from exc
         retrieval_ms = (time.perf_counter() - t_ret0) * 1000.0
 
-        lang = ("zh" if _has_cjk(req.question) else "en") if req.language == "auto" else req.language
         messages, citations = build_augmented(
             hits,
             req.question,
@@ -441,11 +506,17 @@ def create_app(
             else ("none" if ver.is_abstention else "high")
         )
         cited_set = set(ver.valid_indices)
-        top_score = hits[0].score if hits else 0.0
         total_ms = (time.perf_counter() - t_start) * 1000.0
+        rel_labels = _compute_true_relevance_labels(
+            req.question,
+            hits,
+            cited_set=cited_set,
+            abstained=ver.is_abstention,
+            embedding_provider=state.embedding_provider,
+        )
 
         citation_outs: list[CitationOut] = []
-        for idx, (cit, hit) in enumerate(zip(citations, hits, strict=True), start=1):
+        for idx, (cit, hit, rel_lbl) in enumerate(zip(citations, hits, rel_labels, strict=True), start=1):
             clean_full = clean_text_for_display(hit.text)
             citation_outs.append(
                 CitationOut(
@@ -457,7 +528,7 @@ def create_app(
                     start_line=cit.start_line,
                     end_line=cit.end_line,
                     score=round(hit.score, 4),
-                    relevance=_relevance_label(idx, hit.score, top_score),
+                    relevance=rel_lbl,
                     cited=(idx in cited_set),
                     channels=list(hit.channels),
                     file_type=hit.file_type,
@@ -474,7 +545,7 @@ def create_app(
             llm_backend=backend_name,
             mode=req.mode,
             reranked=req.enable_rerank,
-            grounded=ver.grounded,
+            grounded=(ver.grounded and not ver.is_abstention and strength != "low"),
             evidence_strength=strength,
             citation_precision=round(ver.citation_precision, 3),
             abstained=ver.is_abstention,
