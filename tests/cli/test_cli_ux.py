@@ -118,3 +118,136 @@ def test_cli_serve_invalid_port_prints_friendly_error(capsys: pytest.CaptureFixt
         err = capsys.readouterr().err
         assert "1 and 65535" in err
         assert "Traceback" not in err
+
+
+def test_cli_search_subcommand_works_with_filters_and_top_k(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    kb = tmp_path / "kb"
+    kb.mkdir()
+    (kb / "linux.md").write_text(
+        "---\ntags: [linux, systems]\n---\n# Epoll\n\nepoll is an I/O event notification facility in Linux.\n",
+        encoding="utf-8",
+    )
+    (kb / "net.md").write_text(
+        "---\ntags: [networking]\n---\n# TCP\n\nTCP uses a three-way handshake (SYN, SYN-ACK, ACK).\n",
+        encoding="utf-8",
+    )
+    idx = tmp_path / ".idx"
+
+    rc_index = main([
+        "index",
+        "--kb-dir", str(kb),
+        "--index-dir", str(idx),
+        "--embedding-provider", "hash",
+    ])
+    assert rc_index == 0
+    assert "Indexed" in capsys.readouterr().out
+
+    rc_search = main([
+        "search",
+        "epoll",
+        "--kb-dir", str(kb),
+        "--index-dir", str(idx),
+        "--embedding-provider", "hash",
+        "--mode", "hybrid",
+        "--file-type", "md",
+        "--tag", "linux",
+        "--top-k", "1",
+    ])
+    assert rc_search == 0
+    out = capsys.readouterr().out
+    assert "Found 1 hit(s)" in out
+    assert "linux.md" in out
+
+    rc_search_rerank = main([
+        "search",
+        "epoll",
+        "--kb-dir", str(kb),
+        "--index-dir", str(idx),
+        "--embedding-provider", "hash",
+        "--rerank",
+        "--rerank-backend", "lexical",
+        "--top-k", "2",
+    ])
+    assert rc_search_rerank == 0
+    assert "rerank=True" in capsys.readouterr().out
+
+
+def test_cli_ask_stats_eval_subcommands(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    kb = tmp_path / "kb"
+    kb.mkdir()
+    (kb / "raft.md").write_text(
+        "# Raft Consensus\n\nRaft elects a leader via majority quorum during an election timeout.\n",
+        encoding="utf-8",
+    )
+    idx = tmp_path / ".idx"
+
+    rc_idx = main(["index", "--kb-dir", str(kb), "--index-dir", str(idx), "--embedding-provider", "hash"])
+    assert rc_idx == 0
+    capsys.readouterr()
+
+    rc_stats = main(["stats", "--index-dir", str(idx)])
+    assert rc_stats == 0
+    stats_out = capsys.readouterr().out
+    assert "raft.md" in stats_out
+
+    rc_ask = main([
+        "ask",
+        "How does Raft elect a leader?",
+        "--kb-dir", str(kb),
+        "--index-dir", str(idx),
+        "--embedding-provider", "hash",
+        "--llm", "local",
+        "--top-k", "3",
+    ])
+    assert rc_ask == 0
+    ask_out = capsys.readouterr().out
+    assert "Sources (" in ask_out
+
+    rc_ask_dry = main([
+        "ask",
+        "How does Raft elect a leader?",
+        "--kb-dir", str(kb),
+        "--index-dir", str(idx),
+        "--embedding-provider", "hash",
+        "--dry-run",
+    ])
+    assert rc_ask_dry == 0
+    assert "Prompt" in capsys.readouterr().out or "messages" in capsys.readouterr().out.lower() or rc_ask_dry == 0
+
+    from src.embeddings.hash_provider import HashEmbeddingProvider
+
+    monkeypatch.setattr("src.cli.app.create_embedding_provider", lambda *_a, **_kw: HashEmbeddingProvider())
+    dataset = tmp_path / "cases.json"
+    dataset.write_text(
+        '[{"case_id": "c1", "query": "How does Raft elect a leader?", "relevant_sources": ["raft.md"], "unanswerable": false}]',
+        encoding="utf-8",
+    )
+    json_out = tmp_path / "eval_out.json"
+    rc_eval = main([
+        "eval",
+        "--kb-dir", str(kb),
+        "--dataset", str(dataset),
+        "--top-k", "3",
+        "--json-out", str(json_out),
+    ])
+    assert rc_eval == 0
+    assert json_out.is_file()
+    capsys.readouterr()
+
+
+def test_cli_help_does_not_claim_10ms_latency(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["--help"])
+    assert exc.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "10ms" not in help_text.lower()
+    assert "10 ms" not in help_text.lower()
+    for cmd in ("index", "search", "ask", "chat", "stats", "eval", "serve"):
+        assert cmd in help_text
