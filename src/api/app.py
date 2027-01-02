@@ -11,7 +11,7 @@ from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field, field_validator
 
 from src.augment.builder import build_augmented
-from src.augment.citations import verify_citations
+from src.augment.citations import renumber_citations, verify_citations
 from src.augment.sanitize import clean_text_for_display
 from src.augment.types import AugmentOptions
 from src.config.settings import RagSettings, get_settings
@@ -23,7 +23,11 @@ from src.ingest.pipeline import SUPPORTED_EXTENSIONS, count_unsupported_files
 from src.ingest.text_loader import read_text_with_encoding
 from src.llm_client.exceptions import LLMClientError, LLMConfigurationError
 from src.llm_client.factory import create_llm_provider
-from src.llm_client.local_extractive import LocalExtractiveLLM
+from src.llm_client.local_extractive import (
+    DEFAULT_ABSTAIN_THRESHOLD,
+    HIGH_EVIDENCE_THRESHOLD,
+    LocalExtractiveLLM,
+)
 from src.retrieve.pipeline import retrieve_from_index
 from src.retrieve.types import RetrievalConfig, RetrievalFilter
 
@@ -86,6 +90,16 @@ def _generate_corpus_suggestions(index: ChunkIndex, *, limit: int = 3) -> list[d
     return suggestions
 
 
+def _label_from_calibrated_score(prob: float, *, abstained: bool, is_cited: bool) -> str:
+    if abstained:
+        return "Medium" if prob >= DEFAULT_ABSTAIN_THRESHOLD else "Low"
+    if prob >= HIGH_EVIDENCE_THRESHOLD:
+        return "High"
+    if prob >= DEFAULT_ABSTAIN_THRESHOLD or is_cited:
+        return "Medium"
+    return "Low"
+
+
 def _compute_true_relevance_labels(
     question: str,
     hits: list,
@@ -93,10 +107,16 @@ def _compute_true_relevance_labels(
     cited_set: set[int],
     abstained: bool,
     embedding_provider: EmbeddingProvider,
+    calibrated_scores: list[float] | None = None,
 ) -> list[str]:
-    """Compute per-source relevance labels from true query-passage similarity rather than RRF rank ratios."""
+    """Compute per-source relevance labels from calibrated cross-encoder scores (or fallback similarity)."""
     if not hits:
         return []
+    if calibrated_scores is not None and len(calibrated_scores) == len(hits):
+        return [
+            _label_from_calibrated_score(prob, abstained=abstained, is_cited=(idx in cited_set))
+            for idx, prob in enumerate(calibrated_scores, start=1)
+        ]
     from src.embeddings.hash_provider import HashEmbeddingProvider
     from src.retrieve.tokenize import tokenize
 
@@ -475,8 +495,16 @@ def create_app(
             heading_contains=req.heading_contains,
             tags=tuple(req.tags),
         )
+        from src.embeddings.hash_provider import HashEmbeddingProvider
+
+        use_ce_pool = (
+            req.llm_backend in {"auto", "local"}
+            and not isinstance(state.embedding_provider, HashEmbeddingProvider)
+            and not req.enable_rerank
+        )
+        fetch_k = max(req.top_k, 14 if len(state.index) > 100 else 8) if use_ce_pool else req.top_k
         rcfg = RetrievalConfig(
-            top_k=req.top_k,
+            top_k=fetch_k,
             mode=req.mode,
             enable_rerank=req.enable_rerank,
             rerank_backend=state.settings.rerank_backend,
@@ -547,6 +575,29 @@ def create_app(
             ) from exc
         generation_ms = (time.perf_counter() - t_gen0) * 1000.0
 
+        # Renumber citations [1..n] in order of appearance and reorder sources by calibrated score
+        raw_passage_scores = (
+            llm.last_passage_scores if isinstance(llm, LocalExtractiveLLM) else {}
+        )
+        score_order = (
+            sorted(
+                range(1, len(citations) + 1),
+                key=lambda i: raw_passage_scores.get(i, 0.0),
+                reverse=True,
+            )
+            if raw_passage_scores
+            else None
+        )
+        answer, new_order = renumber_citations(answer, len(citations), score_order=score_order)
+        kept_order = new_order[: req.top_k]
+        hits = [hits[i - 1] for i in kept_order]
+        citations = [citations[i - 1] for i in kept_order]
+        ordered_cal_scores = (
+            [raw_passage_scores.get(i, 0.0) for i in kept_order]
+            if raw_passage_scores
+            else None
+        )
+
         ver = verify_citations(answer, num_sources=len(citations))
         strength = (
             llm.last_evidence_strength
@@ -561,6 +612,7 @@ def create_app(
             cited_set=cited_set,
             abstained=ver.is_abstention,
             embedding_provider=state.embedding_provider,
+            calibrated_scores=ordered_cal_scores,
         )
 
         citation_outs: list[CitationOut] = []
