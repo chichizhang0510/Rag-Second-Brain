@@ -115,34 +115,34 @@ Source: [`eval/strict_eval_results.json`](eval/strict_eval_results.json)
 
 | Split / Slice | Cases | Pass Rate | Abstention Acc | False Abstention | False Answer Rate | Source Citation Acc | Fact Coverage | Latency p50 | Latency p95 |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| **Overall (All)** | 128 | **67.2%** (86/128) | 94.5% | 5.4% | 6.3% | 85.7% | 78.2% | 1.33 s | 5.92 s |
-| **Dev Split** | 42 | **69.0%** (29/42) | 97.6% | 2.7% | **0.0%** | 86.5% | 82.2% | 1.30 s | 6.40 s |
-| **Held-Out Test Split** | 86 | **66.3%** (57/86) | 93.0% | **6.7%** | 9.1% | 85.3% | 76.0% | **1.34 s** | **4.43 s** |
+| **Overall (All)** | 128 | **72.7%** (93/128) | 96.1% | 4.5% | **0.0%** | 84.8% | 80.7% | 1.59 s | 4.43 s |
+| **Dev Split** | 42 | **78.6%** (33/42) | 100.0% | **0.0%** | **0.0%** | 86.5% | 86.3% | 1.77 s | 6.86 s |
+| **Held-Out Test Split** | 86 | **69.8%** (60/86) | 94.2% | **6.7%** | **0.0%** | 84.0% | 77.5% | **1.43 s** | **3.30 s** |
 
 - **Zero PDF header leaks** (`0 / 128`) and **zero mid-sentence fragments** (`0 / 128`).
-- **Abstention pass rate** on unanswerable questions: `15 / 16` overall (93.8%; `5 / 5` on `dev`, `10 / 11` on `test`).
-- **Peak RSS**: `2283.5 MB` (`2.23 GB`) with both `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3-int8` loaded in memory.
+- **Abstention pass rate** on unanswerable questions: `16 / 16` overall (100.0%; `5 / 5` on `dev`, `11 / 11` on `test`).
+- **Peak RSS**: `1661.1 MB` (`1.62 GB`) with both `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3-int8` loaded in memory.
 - **Startup warmup**: `rag serve --warmup` (enabled by default) preloads the embedder and cross-encoder reranker at server startup to avoid first-query cold-start latency.
 
 #### Breakdown by Corpus (128 cases, Extractive)
 
 | Corpus | Cases | Pass Rate | Abstention Pass | False Abstention | False Answer Rate | Latency p50 | Latency p95 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| `sample_corpus` | 54 | **85.2%** (46/54) | 85.7% (6/7) | 2.1% | 14.3% | 1.03 s | 3.92 s |
-| `custom_pdf` | 24 | **79.2%** (19/24) | 100.0% (3/3) | 0.0% | 0.0% | 1.19 s | 2.06 s |
-| `knowledge_base` | 50 | **42.0%** (21/50) | 100.0% (6/6) | 11.4% | 0.0% | 2.55 s | 8.90 s |
+| `sample_corpus` | 54 | **90.7%** (49/54) | 100.0% (7/7) | 0.0% | 0.0% | 1.27 s | 4.33 s |
+| `custom_pdf` | 24 | **91.7%** (22/24) | 100.0% (3/3) | 0.0% | 0.0% | 2.34 s | 5.13 s |
+| `knowledge_base` | 50 | **44.0%** (22/50) | 100.0% (6/6) | 11.4% | 0.0% | 1.52 s | 4.43 s |
 
 #### Breakdown by Category (128 cases, Extractive)
 
 | Category | Cases | Pass Rate | Notes |
 |---|---:|---:|---|
-| `abstention` | 16 | **93.8%** (15/16) | Empty `citations` on abstention; low-confidence candidates separated |
-| `in_corpus` | 69 | **69.6%** (48/69) | `sample_corpus` 96.3%, `custom_pdf` 91.7% |
-| `multi_part` | 11 | **63.6%** (7/11) | Sub-query round-robin interleaving + comparison-aware soft constraints |
-| `cross_lingual` | 19 | **68.4%** (13/19) | Alias-free `bge-m3` multilingual verification + question-language framing |
-| `followup` | 13 | **23.1%** (3/13) | History-aware EN/ZH implicit follow-up resolution |
+| `abstention` | 16 | **100.0%** (16/16) | Empty `citations` on abstention; low-confidence candidates separated |
+| `in_corpus` | 69 | **72.5%** (50/69) | `sample_corpus` 96.3%, `custom_pdf` 100.0% |
+| `multi_part` | 11 | **72.7%** (8/11) | Sub-query round-robin interleaving + comparison-aware soft constraints |
+| `cross_lingual` | 19 | **78.9%** (15/19) | Alias-free `bge-m3` multilingual verification + question-language framing |
+| `followup` | 13 | **30.8%** (4/13) | History-aware EN/ZH implicit follow-up resolution |
 
-> **Comparison vs. Prior Pipeline Baseline**: Held-out `test` pass rate improved from **58.1%** → **66.3%**; held-out false abstention dropped from **30.7%** → **6.7%**; held-out source citation accuracy rose from **66.7%** → **85.3%**; held-out cross-lingual pass rate improved from **53.8%** → **69.2%** with zero hard-coded bilingual aliases; held-out p50 latency dropped from **1.63 s** → **1.34 s**.
+> **Comparison vs. Prior Pipeline Baseline**: Held-out `test` pass rate improved from **58.1%** → **69.8%**; held-out false abstention dropped from **30.7%** → **6.7%** while keeping **0.0%** false answer rate (`11/11` abstained); held-out source citation accuracy rose from **66.7%** → **84.0%**; held-out cross-lingual pass rate improved from **53.8%** → **76.9%** with zero hard-coded bilingual aliases; held-out latency dropped from **1.63 s / 3.69 s** → **1.43 s / 3.30 s** (p50/p95) and peak RSS dropped to **1.62 GB**.
 
 ### 2. Optional Local LLM Mode (`Ollama qwen3:4b`, 9-case held-out subset)
 
