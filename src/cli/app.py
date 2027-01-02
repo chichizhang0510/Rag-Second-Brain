@@ -18,6 +18,7 @@ from src.embeddings.protocol import EmbeddingProvider
 from src.evaluation.harness import load_eval_cases, run_eval
 from src.index.corpus import ChunkIndex
 from src.index.store import PersistentIndexStore
+from src.ingest.pipeline import SUPPORTED_EXTENSIONS, count_unsupported_files
 from src.llm_client.exceptions import LLMClientError, LLMConfigurationError
 from src.llm_client.factory import create_llm_provider
 from src.llm_client.local_extractive import LocalExtractiveLLM
@@ -105,6 +106,17 @@ def _cmd_index(args: argparse.Namespace) -> int:
         print(f"  skipped: {len(stats.skipped_files)} unreadable file(s):", file=sys.stderr)
         for sf in stats.skipped_files:
             print(f"    - {sf.rel_path}: {sf.reason}", file=sys.stderr)
+    if stats.encoding_warnings:
+        print(f"  encoding warnings: {len(stats.encoding_warnings)} non-UTF-8 file(s):", file=sys.stderr)
+        for ew in stats.encoding_warnings:
+            print(f"    - {ew.rel_path}: {ew.warning}", file=sys.stderr)
+    if stats.total_chunks == 0:
+        exts = ", ".join(sorted(SUPPORTED_EXTENSIONS))
+        unsupported = count_unsupported_files(kb_dir)
+        if unsupported > 0:
+            print(f"Note: Index is empty — found {unsupported} unsupported file(s), but no supported files ({exts}) in {kb_dir}.", file=sys.stderr)
+        else:
+            print(f"Note: Index is empty — no supported files ({exts}) found in {kb_dir}.", file=sys.stderr)
     return 0
 
 
@@ -132,6 +144,16 @@ def _load_or_sync(
         if stats.skipped_files:
             for sf in stats.skipped_files:
                 print(f"Warning: skipped unreadable file {sf.rel_path}: {sf.reason}", file=sys.stderr)
+        if stats.encoding_warnings:
+            for ew in stats.encoding_warnings:
+                print(f"Warning: {ew.rel_path}: {ew.warning}", file=sys.stderr)
+        if stats.total_chunks == 0:
+            exts = ", ".join(sorted(SUPPORTED_EXTENSIONS))
+            unsupported = count_unsupported_files(kb_dir)
+            if unsupported > 0:
+                print(f"Note: Index is empty — found {unsupported} unsupported file(s), but no supported files ({exts}) in {kb_dir}.", file=sys.stderr)
+            else:
+                print(f"Note: Index is empty — no supported files ({exts}) found in {kb_dir}.", file=sys.stderr)
     return provider, store.load_index(embedding_provider=provider)
 
 
