@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import socket
 import sys
 import time
 from pathlib import Path
@@ -208,6 +209,15 @@ def _run_ask_once(
     provider: EmbeddingProvider,
     args: argparse.Namespace,
 ) -> int:
+    if len(index) == 0:
+        lang = args.language or ("zh" if _has_cjk(question) else "en")
+        exts = ", ".join(sorted(SUPPORTED_EXTENSIONS))
+        if lang == "zh":
+            print(f"当前知识库索引为空（未找到受支持的 {exts} 文件）。请添加笔记后运行 'rag index'。")
+        else:
+            print(f"The knowledge base index is empty — no supported files ({exts}) were indexed. Add notes and run 'rag index'.")
+        return 0
+
     settings = get_settings()
     filt = RetrievalFilter(
         source_contains=getattr(args, "source", None) or None,
@@ -300,7 +310,7 @@ def _cmd_chat(args: argparse.Namespace) -> int:
     store = PersistentIndexStore(index_dir)
     print(
         f"Rag-Second-Brain interactive chat ({len(index)} chunks from {kb_dir}).\n"
-        "Type a question, or :sync to re-index, :quit to exit."
+        "Type a question, or :help for commands (:sync, :stats, :quit)."
     )
     while True:
         try:
@@ -310,9 +320,29 @@ def _cmd_chat(args: argparse.Namespace) -> int:
             break
         if not line:
             continue
-        if line in {":q", ":quit", "exit", "quit"}:
+        low = line.lower()
+        if low in {":q", ":quit", "exit", "quit"}:
             break
-        if line == ":sync":
+        if low in {":help", ":h", "help", "/?"}:
+            print(
+                "Available commands:\n"
+                "  :help, :h   Show this help message\n"
+                "  :sync       Incrementally re-index changes in the knowledge base\n"
+                "  :stats      Show indexed document/chunk counts and staleness\n"
+                "  :quit, :q   Exit interactive chat"
+            )
+            continue
+        if low == ":stats":
+            docs = store.list_documents()
+            stale = store.check_staleness(kb_dir)
+            stale_s = (
+                f"stale (+{stale.added_count} ~{stale.modified_count} -{stale.removed_count}; run :sync)"
+                if stale.is_stale
+                else "up to date"
+            )
+            print(f"KB: {kb_dir} | {len(docs)} doc(s), {len(index)} chunk(s) | status: {stale_s}")
+            continue
+        if low == ":sync":
             settings = get_settings()
             model_id = f"{provider_name}:{model or provider.dim}"
             stats = store.sync_directory(
@@ -329,6 +359,9 @@ def _cmd_chat(args: argparse.Namespace) -> int:
                 f"{stats.total_chunks} chunks)."
             )
             continue
+        if line.startswith(":"):
+            print(f"Unknown command {line!r}. Type :help for available commands.")
+            continue
         _run_ask_once(line, index=index, provider=provider, args=args)
     return 0
 
@@ -342,7 +375,7 @@ def _cmd_stats(args: argparse.Namespace) -> int:
     docs = store.list_documents()
     print(f"Index: {store.index_dir}")
     for k, v in sorted(meta.items()):
-        if k == "skipped_files_json":
+        if k in {"skipped_files_json", "encoding_warnings_json"}:
             continue
         print(f"  {k}: {v}")
     print(f"Documents ({len(docs)}):")
@@ -449,6 +482,17 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     return 0
 
 
+def _check_port_available(host: str, port: int) -> bool:
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    with socket.socket(family, socket.SOCK_STREAM) as sock:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            sock.bind((host, port))
+            return True
+        except OSError:
+            return False
+
+
 def _cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -457,6 +501,14 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     kb_dir = Path(args.kb_dir).expanduser().resolve()
     if not kb_dir.is_dir():
         print(f"Error: knowledge base directory not found: {kb_dir}", file=sys.stderr)
+        return 1
+    if not _check_port_available(args.host, args.port):
+        alt_port = args.port + 1 if args.port < 65535 else 8001
+        print(
+            f"Error: Port {args.port} on {args.host} is already in use.\n"
+            f"Hint: run on another port with 'rag serve --port {alt_port}', or stop the existing server.",
+            file=sys.stderr,
+        )
         return 1
     provider_name, model = _resolve_embedding_args(args)
     provider = create_embedding_provider(provider_name, model=model)

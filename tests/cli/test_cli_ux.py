@@ -59,3 +59,53 @@ def test_cli_missing_openai_key_prints_clean_error(
     err = capsys.readouterr().err
     assert "Traceback" not in err
     assert "--llm local" in err
+
+
+def test_cli_serve_port_in_use_prints_friendly_message(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    import socket
+
+    kb = tmp_path / "kb"
+    kb.mkdir()
+    (kb / "note.md").write_text("# Note\n\nContent here.\n", encoding="utf-8")
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen(1)
+        busy_port = s.getsockname()[1]
+        rc = main([
+            "serve",
+            "--kb-dir", str(kb),
+            "--index-dir", str(tmp_path / ".idx"),
+            "--embedding-provider", "hash",
+            "--host", "127.0.0.1",
+            "--port", str(busy_port),
+        ])
+    assert rc == 1
+    err = capsys.readouterr().err
+    assert "already in use" in err
+    assert "--port" in err
+    assert "Traceback" not in err
+
+
+def test_cli_chat_help_and_unknown_command_not_treated_as_question(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    kb = tmp_path / "kb"
+    kb.mkdir()
+    (kb / "note.md").write_text("# Raft\n\nRaft elects a leader via majority quorum.\n", encoding="utf-8")
+    inputs = iter([":help", ":stats", ":bogus", ":quit"])
+    monkeypatch.setattr("builtins.input", lambda _prompt="": next(inputs))
+    rc = main([
+        "chat",
+        "--kb-dir", str(kb),
+        "--index-dir", str(tmp_path / ".idx"),
+        "--embedding-provider", "hash",
+    ])
+    assert rc == 0
+    out = capsys.readouterr().out
+    assert "Available commands:" in out
+    assert ":sync" in out
+    assert "Unknown command" in out
+    assert "Sources (" not in out
