@@ -36,6 +36,7 @@ from src.ingest.pipeline import SUPPORTED_EXTENSIONS, count_unsupported_files
 from src.ingest.text_loader import read_text_with_encoding
 from src.llm_client.exceptions import LLMClientError, LLMConfigurationError
 from src.pipeline import PipelineResult, RagPipeline
+from src.query.planner import validate_query_text
 from src.query.types import QueryInputError
 
 _UI_HTML_PATH = Path(__file__).resolve().parent.parent / "ui" / "index.html"
@@ -732,9 +733,32 @@ def create_app(
             citations=[],
         )
 
+    def _validate_query_request(req: QueryRequest) -> None:
+        """Apply the same request checks before synchronous or streaming execution."""
+        pipeline = state.pipeline
+        try:
+            if len(state.store) > 0:
+                try:
+                    _, gen_mode = pipeline._resolve_backend(req.llm_backend)
+                except LLMConfigurationError as exc:
+                    raise HTTPException(
+                        status_code=503,
+                        detail=f"{exc} Switch LLM backend to 'local' for zero-key answers.",
+                    ) from exc
+                limit = pipeline._select_planner(gen_mode).config.max_query_chars
+            else:
+                limit = pipeline._select_planner("extractive").config.max_query_chars
+
+            validate_query_text(req.question, limit)
+            if req.query is not None and req.query.strip():
+                validate_query_text(req.query, limit)
+        except QueryInputError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
     @app.post("/api/query", response_model=QueryResponse)
     def query(req: QueryRequest) -> QueryResponse:
         t_start = time.perf_counter()
+        _validate_query_request(req)
         if len(state.store) == 0:
             return _empty_index_response(req, t_start)
 
@@ -770,6 +794,8 @@ def create_app(
     @app.post("/api/query/stream")
     def query_stream(req: QueryRequest) -> StreamingResponse:
         """Real SSE streaming endpoint emitting stage, meta, live delta tokens, and done events."""
+        _validate_query_request(req)
+
         def _event_stream() -> Iterator[str]:
             t_start = time.perf_counter()
             if len(state.store) == 0:

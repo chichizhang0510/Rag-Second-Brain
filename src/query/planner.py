@@ -12,12 +12,28 @@ from src.query.rule_backend import (
     looks_multipart,
 )
 from src.query.types import (
+    MAX_QUERY_CHARS,
     HistoryInput,
     QueryInputError,
     QueryPlannerBackend,
     QueryPlannerConfig,
     normalize_history,
 )
+
+
+def validate_query_text(query: str, max_query_chars: int = MAX_QUERY_CHARS) -> str:
+    """Validate and normalize query text without running retrieval or query planning."""
+    if not isinstance(query, str):
+        raise QueryInputError("Query must be a string.")
+    q = query.strip()
+    if not q:
+        raise QueryInputError("Query must not be empty.")
+    if len(q) > max_query_chars:
+        raise QueryInputError(
+            f"Query exceeds maximum length of {max_query_chars} characters "
+            f"(got {len(q)})."
+        )
+    return q
 
 
 class QueryPlanner:
@@ -43,16 +59,7 @@ class QueryPlanner:
 
     def plan(self, query: str, history: HistoryInput = None) -> QueryPlan:
         """Analyze query and optional history, returning a structured QueryPlan."""
-        if not isinstance(query, str):
-            raise QueryInputError("Query must be a string.")
-        q = query.strip()
-        if not q:
-            raise QueryInputError("Query must not be empty.")
-        if len(q) > self.config.max_query_chars:
-            raise QueryInputError(
-                f"Query exceeds maximum length of {self.config.max_query_chars} characters "
-                f"(got {len(q)})."
-            )
+        q = validate_query_text(query, self.config.max_query_chars)
 
         detected_lang = detect_language(q)
         constraints = extract_constraints(q)
