@@ -209,7 +209,15 @@ def _rss_mb() -> float:
                     return round(int(line.split()[1]) / 1024.0, 1)
     except OSError:
         pass
-    return 0.0
+    try:
+        import resource
+        import sys
+
+        ru = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        # macOS returns bytes; Linux returns KiB
+        return round(ru / (1024.0 * 1024.0) if sys.platform == "darwin" else ru / 1024.0, 1)
+    except Exception:
+        return 0.0
 
 
 def run_strict_eval(
@@ -223,7 +231,7 @@ def run_strict_eval(
     for entry in entries:
         case = entry.case
         client = clients[case.corpus]
-        history: list[dict[str, str]] = []
+        history: list[dict[str, Any]] = []
         prev_ans: str | None = None
         last_resp: dict[str, Any] = {}
         last_ms = 0.0
@@ -242,7 +250,16 @@ def run_strict_eval(
             last_resp = r.json()
             if len(case.turns) >= 2 and turn_q != case.turns[-1]:
                 prev_ans = str(last_resp.get("answer", ""))
-                history.append({"question": turn_q, "answer": prev_ans})
+                cits = last_resp.get("citations") or []
+                cited_cits = [c for c in cits if c.get("cited")] or cits[:2]
+                heading_path = str(cited_cits[0].get("heading_path", "")) if cited_cits else ""
+                cited_paths = list(dict.fromkeys(str(c.get("rel_path", "")) for c in cited_cits if c.get("rel_path")))
+                history.append({
+                    "question": turn_q,
+                    "answer": prev_ans,
+                    "heading_path": heading_path,
+                    "cited_paths": cited_paths,
+                })
 
         grade = grade_strict_response(case, last_resp, previous_answer=prev_ans)
         records.append({

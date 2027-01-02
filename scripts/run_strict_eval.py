@@ -30,7 +30,7 @@ def main() -> None:
     parser.add_argument("--mode", default="extractive", choices=("extractive", "llm", "ollama", "auto"))
     parser.add_argument("--split", default="all", choices=("all", "dev", "test"))
     parser.add_argument("--corpus", default="all", choices=("all", "sample_corpus", "knowledge_base", "custom_pdf"))
-    parser.add_argument("--embedding-provider", default="fastembed", choices=("fastembed", "hash"))
+    parser.add_argument("--embedding-provider", default="bge-m3", choices=("bge-m3", "qwen3", "fastembed", "hash"))
     parser.add_argument("--json-out", default="eval/strict_eval_results.json")
     args = parser.parse_args()
 

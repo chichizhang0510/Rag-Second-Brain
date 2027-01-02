@@ -9,23 +9,17 @@ import sys
 import time
 from pathlib import Path
 
-from src.augment.builder import build_augmented
-from src.augment.citations import renumber_citations, verify_citations
 from src.augment.sanitize import clean_text_for_display
-from src.augment.types import AugmentOptions
 from src.config.settings import get_settings
 from src.embeddings.factory import create_embedding_provider
 from src.embeddings.protocol import EmbeddingProvider
 from src.evaluation.harness import load_eval_cases, run_eval
 from src.index.corpus import ChunkIndex
-from src.index.store import PersistentIndexStore
+from src.index.hybrid_store import SQLiteHybridIndexStore
 from src.ingest.pipeline import SUPPORTED_EXTENSIONS, count_unsupported_files
 from src.llm_client.exceptions import LLMClientError, LLMConfigurationError
-from src.llm_client.factory import create_llm_provider
-from src.llm_client.local_extractive import LocalExtractiveLLM
-from src.retrieve.followup import resolve_followup_query
-from src.retrieve.pipeline import retrieve_from_index
-from src.retrieve.types import RetrievalConfig, RetrievalFilter
+from src.pipeline import RagPipeline
+from src.retrieve.types import RetrievalConfig
 
 _VALID_FILE_TYPES = frozenset({"md", "pdf", "txt"})
 
@@ -68,10 +62,10 @@ def _resolve_embedding_args(args: argparse.Namespace) -> tuple[str, str | None]:
     return provider_name, model
 
 
-def _warn_unknown_tags(index: ChunkIndex, requested_tags: list[str]) -> None:
+def _warn_unknown_tags(store: SQLiteHybridIndexStore, requested_tags: list[str]) -> None:
     if not requested_tags:
         return
-    known = {t.lower() for c in index.chunks for t in c.tags}
+    known = {t.lower() for d in store.list_documents() for t in d.tags}
     unknown = [t for t in requested_tags if t.lower() not in known]
     if unknown:
         hint = f" Known tags: {', '.join(sorted(known))}" if known else " This index has no tagged documents."
@@ -87,16 +81,13 @@ def _cmd_index(args: argparse.Namespace) -> int:
         return 1
     provider_name, model = _resolve_embedding_args(args)
     provider = create_embedding_provider(provider_name, model=model)
-    model_id = f"{provider_name}:{model or provider.dim}"
-    store = PersistentIndexStore(index_dir)
-    stats = store.sync_directory(
-        kb_dir,
-        embedding_provider=provider,
-        embedding_model_id=model_id,
-        max_chunk_chars=args.max_chunk_chars or settings.max_chunk_chars,
-        overlap_chars=settings.chunk_overlap_chars,
-        force_rebuild=args.force,
+    store = SQLiteHybridIndexStore(
+        index_dir,
+        provider,
+        rrf_k=settings.rrf_k,
+        use_sparse=settings.use_sparse_embeddings,
     )
+    stats = store.sync_detailed(kb_dir, force_rebuild=args.force)
     print(
         f"Indexed {kb_dir} -> {index_dir} in {stats.elapsed_ms:.1f} ms\n"
         f"  files: +{stats.added_files} added, ~{stats.updated_files} updated, "
@@ -128,21 +119,19 @@ def _load_or_sync(
     *,
     embedding_provider_name: str,
     embedding_model: str | None,
-):
+) -> tuple[EmbeddingProvider, SQLiteHybridIndexStore, RagPipeline]:
     settings = get_settings()
-    provider = create_embedding_provider(embedding_provider_name, model=embedding_model)
-    model_id = f"{embedding_provider_name}:{embedding_model or provider.dim}"
-    store = PersistentIndexStore(index_dir)
+    provider = create_embedding_provider(embedding_provider_name, model=embedding_model or None)
+    store = SQLiteHybridIndexStore(
+        index_dir,
+        provider,
+        rrf_k=settings.rrf_k,
+        use_sparse=settings.use_sparse_embeddings,
+    )
     if not store.exists():
         if not kb_dir.is_dir():
             raise FileNotFoundError(f"Knowledge base directory not found: {kb_dir}")
-        stats = store.sync_directory(
-            kb_dir,
-            embedding_provider=provider,
-            embedding_model_id=model_id,
-            max_chunk_chars=settings.max_chunk_chars,
-            overlap_chars=settings.chunk_overlap_chars,
-        )
+        stats = store.sync_detailed(kb_dir)
         if stats.skipped_files:
             for sf in stats.skipped_files:
                 print(f"Warning: skipped unreadable file {sf.rel_path}: {sf.reason}", file=sys.stderr)
@@ -156,7 +145,8 @@ def _load_or_sync(
                 print(f"Note: Index is empty — found {unsupported} unsupported file(s), but no supported files ({exts}) in {kb_dir}.", file=sys.stderr)
             else:
                 print(f"Note: Index is empty — no supported files ({exts}) found in {kb_dir}.", file=sys.stderr)
-    return provider, store.load_index(embedding_provider=provider)
+    pipeline = RagPipeline(store=store, settings=settings)
+    return provider, store, pipeline
 
 
 def _cmd_search(args: argparse.Namespace) -> int:
@@ -171,34 +161,37 @@ def _cmd_search(args: argparse.Namespace) -> int:
         return 2
 
     provider_name, model = _resolve_embedding_args(args)
-    provider, index = _load_or_sync(
+    _provider, store, _pipeline = _load_or_sync(
         Path(args.kb_dir).expanduser().resolve(),
         Path(args.index_dir).expanduser().resolve(),
         embedding_provider_name=provider_name,
         embedding_model=model,
     )
-    _warn_unknown_tags(index, args.tag or [])
+    _warn_unknown_tags(store, args.tag or [])
 
-    filt = RetrievalFilter(
-        source_contains=args.source or None,
-        file_types=tuple(args.file_type or ()),
-        tags=tuple(args.tag or ()),
-    )
-    cfg = RetrievalConfig(
-        top_k=args.top_k,
-        mode=args.mode,
-        enable_rerank=args.rerank,
-        rerank_backend=args.rerank_backend,
-        filter=None if filt.is_empty() else filt,
-    )
+    filters: dict[str, object] = {}
+    if args.source:
+        filters["source_contains"] = args.source
+    if args.file_type:
+        filters["file_types"] = list(args.file_type)
+    if args.tag:
+        filters["tags"] = list(args.tag)
+
     t0 = time.perf_counter()
-    hits = retrieve_from_index(args.query, index, cfg, embedding_provider=provider)
+    hits = store.search_hybrid(
+        args.query,
+        top_k=args.top_k,
+        filters=filters or None,
+        mode=args.mode,
+    )
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     print(f"Found {len(hits)} hit(s) in {elapsed_ms:.1f} ms [mode={args.mode}, rerank={args.rerank}]:\n")
-    for i, h in enumerate(hits, start=1):
-        loc = _format_location(h.rel_path, h.source, h.file_type, h.start_line, h.end_line, h.page)
-        snippet = clean_text_for_display(h.text, max_chars=180).replace("\n", " ")
-        print(f"[{i}] {loc} > {h.heading} ({'+'.join(h.channels)}, score={h.score:.4f})")
+    for i, c in enumerate(hits, start=1):
+        rec = c.chunk
+        loc = _format_location(rec.rel_path, rec.rel_path.rsplit("/", 1)[-1], rec.file_type, rec.start_line, rec.end_line, rec.page_number)
+        snippet = clean_text_for_display(rec.text, max_chars=180).replace("\n", " ")
+        ch_str = "+".join(c.channels)
+        print(f"[{i}] {loc} > {rec.heading_path} ({ch_str}, score={c.score:.4f})")
         print(f"    {snippet}")
     return 0
 
@@ -206,83 +199,63 @@ def _cmd_search(args: argparse.Namespace) -> int:
 def _run_ask_once(
     question: str,
     *,
-    index: ChunkIndex,
-    provider: EmbeddingProvider,
+    store: SQLiteHybridIndexStore,
+    pipeline: RagPipeline,
     args: argparse.Namespace,
-    history: list[tuple[str, str]] | None = None,
-) -> tuple[int, str]:
-    if len(index) == 0:
+    history: list[dict[str, object]] | None = None,
+) -> tuple[int, dict[str, object] | None]:
+    if len(store) == 0:
         lang = args.language or ("zh" if _has_cjk(question) else "en")
         exts = ", ".join(sorted(SUPPORTED_EXTENSIONS))
         if lang == "zh":
             print(f"当前知识库索引为空（未找到受支持的 {exts} 文件）。请添加笔记后运行 'rag index'。")
         else:
             print(f"The knowledge base index is empty — no supported files ({exts}) were indexed. Add notes and run 'rag index'.")
-        return 0, ""
+        return 0, None
 
-    settings = get_settings()
-    filt = RetrievalFilter(
-        source_contains=getattr(args, "source", None) or None,
-        file_types=tuple(getattr(args, "file_type", None) or ()),
-        tags=tuple(getattr(args, "tag", None) or ()),
-    )
-    cfg = RetrievalConfig(
-        top_k=args.top_k,
+    filters: dict[str, object] = {}
+    if getattr(args, "source", None):
+        filters["source_contains"] = args.source
+    if getattr(args, "file_type", None):
+        filters["file_types"] = list(args.file_type)
+    if getattr(args, "tag", None):
+        filters["tags"] = list(args.tag)
+
+    res = pipeline.query(
+        question,
+        history=history or None,
         mode=args.mode,
+        top_k=args.top_k,
         enable_rerank=args.rerank,
-        rerank_backend=args.rerank_backend,
-        filter=None if filt.is_empty() else filt,
+        llm_backend=args.llm,
+        filters=filters or None,
+        language=args.language or "auto",
     )
-    effective_question = resolve_followup_query(question, history or [])
-    t0 = time.perf_counter()
-    hits = retrieve_from_index(effective_question, index, cfg, embedding_provider=provider)
-    ret_ms = (time.perf_counter() - t0) * 1000.0
-
-    lang = args.language or ("zh" if _has_cjk(question) else "en")
-    messages, citations = build_augmented(hits, effective_question, AugmentOptions(language=lang))
-    if getattr(args, "dry_run", False):
-        for m in messages:
-            print(f"--- {m['role']} ---\n{m['content']}\n")
-        return 0, ""
-
-    backend_name, llm = create_llm_provider(
-        args.llm,
-        settings=settings,
-        embedding_provider=provider,
-    )
-    answer = llm.generate(messages)
-    raw_passage_scores = llm.last_passage_scores if isinstance(llm, LocalExtractiveLLM) else {}
-    score_order = (
-        sorted(range(1, len(citations) + 1), key=lambda i: raw_passage_scores.get(i, 0.0), reverse=True)
-        if raw_passage_scores
-        else None
-    )
-    answer, new_order = renumber_citations(answer, len(citations), score_order=score_order)
-    kept_order = new_order[: args.top_k]
-    hits = [hits[i - 1] for i in kept_order]
-    citations = [citations[i - 1] for i in kept_order]
-    ver = verify_citations(answer, num_sources=len(citations))
-    strength = (
-        llm.last_evidence_strength
-        if isinstance(llm, LocalExtractiveLLM)
-        else ("none" if ver.is_abstention else "high")
-    )
-
-    print(answer)
-    if ver.is_abstention:
+    g = res.grounded
+    print(g.answer)
+    if g.abstained:
         print(
-            f"\n--- Status: abstained (backend={backend_name}, retrieval={ret_ms:.1f}ms, "
-            f"checked={len(citations)} passage(s) — insufficient evidence) ---"
+            f"\n--- Status: abstained (backend={res.llm_backend}, mode={g.mode_used}, "
+            f"retrieval={res.retrieval_ms:.1f}ms, checked={len(res.candidates)} passage(s)) ---"
         )
-    else:
-        print(
-            f"\n--- Sources ({len(citations)}, backend={backend_name}, retrieval={ret_ms:.1f}ms, "
-            f"evidence={strength}) ---"
-        )
-        for disp_idx, (c, h) in enumerate(zip(citations, hits, strict=True), start=1):
-            loc = _format_location(c.rel_path, c.source, h.file_type, c.start_line, c.end_line, h.page)
-            print(f"  [{disp_idx}] {loc} > {h.heading} ({'+'.join(h.channels)})")
-    return 0, ("" if ver.is_abstention else answer)
+        return 0, None
+
+    print(
+        f"\n--- Sources ({len(g.citations)}, backend={res.llm_backend}, mode={g.mode_used}, "
+        f"retrieval={res.retrieval_ms:.1f}ms, evidence={g.evidence_level}) ---"
+    )
+    for disp_idx, cit in enumerate(g.citations, start=1):
+        print(f"  [{disp_idx}] {cit.get('rel_path', '')} > {cit.get('heading_path', '')}")
+
+    first_heading = str(g.citations[0].get("heading_path", "")) if g.citations else ""
+    cited_paths = list(dict.fromkeys(str(c.get("rel_path", "")) for c in g.citations if c.get("rel_path")))
+    turn_record: dict[str, object] = {
+        "question": question,
+        "answer": g.answer,
+        "heading_path": first_heading,
+        "cited_paths": cited_paths,
+    }
+    return 0, turn_record
 
 
 def _cmd_ask(args: argparse.Namespace) -> int:
@@ -297,14 +270,14 @@ def _cmd_ask(args: argparse.Namespace) -> int:
         return 2
 
     provider_name, model = _resolve_embedding_args(args)
-    provider, index = _load_or_sync(
+    _provider, store, pipeline = _load_or_sync(
         Path(args.kb_dir).expanduser().resolve(),
         Path(args.index_dir).expanduser().resolve(),
         embedding_provider_name=provider_name,
         embedding_model=model,
     )
-    _warn_unknown_tags(index, args.tag or [])
-    rc, _ans = _run_ask_once(args.question, index=index, provider=provider, args=args)
+    _warn_unknown_tags(store, args.tag or [])
+    rc, _turn = _run_ask_once(args.question, store=store, pipeline=pipeline, args=args)
     return rc
 
 
@@ -315,16 +288,15 @@ def _cmd_chat(args: argparse.Namespace) -> int:
     kb_dir = Path(args.kb_dir).expanduser().resolve()
     index_dir = Path(args.index_dir).expanduser().resolve()
     provider_name, model = _resolve_embedding_args(args)
-    provider, index = _load_or_sync(
+    _provider, store, pipeline = _load_or_sync(
         kb_dir,
         index_dir,
         embedding_provider_name=provider_name,
         embedding_model=model,
     )
-    store = PersistentIndexStore(index_dir)
-    history: list[tuple[str, str]] = []
+    history: list[dict[str, object]] = []
     print(
-        f"Rag-Second-Brain interactive chat ({len(index)} chunks from {kb_dir}).\n"
+        f"Rag-Second-Brain interactive chat ({len(store)} chunks from {kb_dir}).\n"
         "Type a question (follow-ups like 'Why?' or 'Tell me more' carry prior context), or :help for commands."
     )
     while True:
@@ -361,19 +333,10 @@ def _cmd_chat(args: argparse.Namespace) -> int:
                 if stale.is_stale
                 else "up to date"
             )
-            print(f"KB: {kb_dir} | {len(docs)} doc(s), {len(index)} chunk(s) | status: {stale_s}")
+            print(f"KB: {kb_dir} | {len(docs)} doc(s), {len(store)} chunk(s) | status: {stale_s}")
             continue
         if low == ":sync":
-            settings = get_settings()
-            model_id = f"{provider_name}:{model or provider.dim}"
-            stats = store.sync_directory(
-                kb_dir,
-                embedding_provider=provider,
-                embedding_model_id=model_id,
-                max_chunk_chars=settings.max_chunk_chars,
-                overlap_chars=settings.chunk_overlap_chars,
-            )
-            index = store.load_index(embedding_provider=provider)
+            stats = store.sync_detailed(kb_dir)
             print(
                 f"Synced in {stats.elapsed_ms:.1f} ms "
                 f"(+{stats.added_files} ~{stats.updated_files} -{stats.removed_files}, "
@@ -383,15 +346,20 @@ def _cmd_chat(args: argparse.Namespace) -> int:
         if line.startswith(":"):
             print(f"Unknown command {line!r}. Type :help for available commands.")
             continue
-        _rc, ans = _run_ask_once(line, index=index, provider=provider, args=args, history=history)
-        if ans:
-            history.append((resolve_followup_query(line, history), ans))
+        _rc, turn_rec = _run_ask_once(line, store=store, pipeline=pipeline, args=args, history=history)
+        if turn_rec:
+            history.append(turn_rec)
             history = history[-4:]
     return 0
 
 
 def _cmd_stats(args: argparse.Namespace) -> int:
-    store = PersistentIndexStore(Path(args.index_dir).expanduser().resolve())
+    from src.embeddings.hash_provider import HashEmbeddingProvider
+
+    store = SQLiteHybridIndexStore(
+        Path(args.index_dir).expanduser().resolve(),
+        HashEmbeddingProvider(dim=64),
+    )
     if not store.exists():
         print("No persistent index found. Run 'rag index' first.", file=sys.stderr)
         return 1
