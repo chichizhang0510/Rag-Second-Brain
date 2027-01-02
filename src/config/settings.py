@@ -52,7 +52,7 @@ class RagSettings:
 
     # Embedding settings
     embedding_provider: str = "fastembed"  # fastembed | hash | openai
-    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dim: int = 384
 
     # Retrieval & rerank settings
@@ -111,7 +111,7 @@ def get_settings(*, repo_root: Path | None = None, reload: bool = False) -> RagS
         ollama_host=_env_str("OLLAMA_HOST", "http://localhost:11434"),
         ollama_model=_env_str("OLLAMA_MODEL", ""),
         embedding_provider=_env_str("RAG_EMBEDDING_PROVIDER", "fastembed").lower(),
-        embedding_model=_env_str("RAG_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5"),
+        embedding_model=_env_str("RAG_EMBEDDING_MODEL", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"),
         embedding_dim=_env_int("RAG_EMBEDDING_DIM", 384),
         retriever_mode=_env_str("RAG_RETRIEVER_MODE", "hybrid").lower(),
         top_k=_env_int("RAG_TOP_K", 5),

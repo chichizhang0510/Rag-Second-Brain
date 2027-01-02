@@ -1,4 +1,4 @@
-"""Retrieval pipeline: BM25, dense, hybrid (RRF), metadata filtering, and reranking."""
+"""Retrieval pipeline: BM25, dense, hybrid (RRF), metadata filtering, deduplication, and reranking."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from src.augment.sanitize import is_meaningful_body
 from src.embeddings.protocol import EmbeddingProvider
 from src.index.corpus import ChunkIndex
 from src.retrieve.bm25_retriever import BM25Retriever
@@ -14,6 +15,7 @@ from src.retrieve.cross_encoder import CrossEncoderReranker
 from src.retrieve.dense_retriever import DenseRetriever
 from src.retrieve.fusion import reciprocal_rank_fusion
 from src.retrieve.rerank import LexicalOverlapReranker, Reranker
+from src.retrieve.tokenize import tokenize
 from src.retrieve.types import RetrievalConfig, RetrievalFilter, RetrievalHit
 
 
@@ -35,6 +37,36 @@ def _apply_filter(index: ChunkIndex, filt: RetrievalFilter | None) -> ChunkIndex
     )
 
 
+def _deduplicate_and_prune(hits: list[RetrievalHit], *, top_k: int) -> list[RetrievalHit]:
+    """Drop heading-only chunks and near-duplicate copies (Jaccard >= 0.85)."""
+    if not hits:
+        return []
+    meaningful = [h for h in hits if is_meaningful_body(h.text)]
+    # Fall back to original hits if everything in a tiny fixture is short
+    pool = meaningful if meaningful else hits
+
+    kept: list[RetrievalHit] = []
+    kept_token_sets: list[set[str]] = []
+    for hit in pool:
+        toks = set(tokenize(hit.text))
+        is_dup = False
+        if toks:
+            for prev_toks in kept_token_sets:
+                if not prev_toks:
+                    continue
+                jaccard = len(toks & prev_toks) / len(toks | prev_toks)
+                if jaccard >= 0.85:
+                    is_dup = True
+                    break
+        if is_dup:
+            continue
+        kept.append(hit)
+        kept_token_sets.append(toks)
+        if len(kept) >= top_k:
+            break
+    return kept
+
+
 def retrieve_from_index(
     query: str,
     index: ChunkIndex,
@@ -43,14 +75,14 @@ def retrieve_from_index(
     embedding_provider: EmbeddingProvider | None = None,
     reranker: Reranker | None = None,
 ) -> list[RetrievalHit]:
-    """Run retrieval over a pre-built ChunkIndex with optional filtering and reranking."""
+    """Run retrieval over a pre-built ChunkIndex with optional filtering, deduplication, and reranking."""
     cfg = config or RetrievalConfig()
     active_index = _apply_filter(index, cfg.filter)
     if len(active_index) == 0:
         return []
 
     mode = cfg.mode.lower()
-    pool_k = max(cfg.top_k, cfg.fusion_k) if (mode == "hybrid" or cfg.enable_rerank) else cfg.top_k
+    pool_k = max(cfg.top_k * 2, cfg.fusion_k) if (mode == "hybrid" or cfg.enable_rerank) else max(cfg.top_k * 2, cfg.top_k)
 
     if mode == "bm25":
         bm25_cfg = replace(cfg, top_k=pool_k)
@@ -98,12 +130,13 @@ def retrieve_from_index(
         hits = reciprocal_rank_fusion(
             [bm25_hits, dense_hits],
             rrf_k=cfg.rrf_k,
-            top_k=pool_k if cfg.enable_rerank else cfg.top_k,
+            top_k=pool_k,
         )
     else:
         raise ValueError(f"Unknown retrieval mode: {cfg.mode!r}")
 
     if cfg.enable_rerank and hits:
+        hits = _deduplicate_and_prune(hits, top_k=pool_k)
         if reranker is not None:
             active_reranker: Reranker = reranker
         elif cfg.rerank_backend.lower() == "cross-encoder":
@@ -112,7 +145,7 @@ def retrieve_from_index(
             active_reranker = LexicalOverlapReranker()
         hits = active_reranker.rerank(query, hits, top_k=cfg.top_k)
     else:
-        hits = hits[: cfg.top_k]
+        hits = _deduplicate_and_prune(hits, top_k=cfg.top_k)
 
     return hits
 

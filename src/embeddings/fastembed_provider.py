@@ -7,8 +7,9 @@ from functools import lru_cache
 import numpy as np
 from numpy.typing import NDArray
 
-DEFAULT_FASTEMBED_MODEL = "BAAI/bge-small-en-v1.5"
 MULTILINGUAL_FASTEMBED_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+ENGLISH_FASTEMBED_MODEL = "BAAI/bge-small-en-v1.5"
+DEFAULT_FASTEMBED_MODEL = MULTILINGUAL_FASTEMBED_MODEL
 
 
 def _l2_normalize(matrix: NDArray[np.float64]) -> NDArray[np.float64]:
