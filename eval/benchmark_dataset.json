@@ -400,5 +400,83 @@
     "question": "西雅图派克市场哪家海鲜浓汤最有名？",
     "unanswerable": true,
     "language": "zh"
+  },
+  {
+    "case_id": "q33-xling-en2zh-pagedattention",
+    "category": "cross_lingual",
+    "query": "How does PagedAttention eliminate KV-Cache memory fragmentation?",
+    "question": "How does PagedAttention eliminate KV-Cache memory fragmentation?",
+    "relevant_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ],
+    "relevant_heading_substrings": [
+      "KV-Cache"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q34-xling-en2zh-flashattention",
+    "category": "cross_lingual",
+    "query": "How does FlashAttention avoid writing the attention matrix to HBM?",
+    "question": "How does FlashAttention avoid writing the attention matrix to HBM?",
+    "relevant_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ],
+    "relevant_heading_substrings": [
+      "FlashAttention"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q35-xling-en2zh-lora",
+    "category": "cross_lingual",
+    "query": "Why does LoRA fine-tuning add zero inference latency?",
+    "question": "Why does LoRA fine-tuning add zero inference latency?",
+    "relevant_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ],
+    "relevant_heading_substrings": [
+      "LoRA"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q36-xling-zh2en-raft",
+    "category": "cross_lingual",
+    "query": "Raft 分布式共识算法如何选举领导者并复制日志？",
+    "question": "Raft 分布式共识算法如何选举领导者并复制日志？",
+    "relevant_sources": [
+      "02_distributed_systems.md"
+    ],
+    "relevant_heading_substrings": [
+      "Raft Consensus"
+    ],
+    "language": "zh"
+  },
+  {
+    "case_id": "q37-xling-zh2en-mvcc",
+    "category": "cross_lingual",
+    "query": "MVCC 多版本并发控制如何让读操作不阻塞写操作？",
+    "question": "MVCC 多版本并发控制如何让读操作不阻塞写操作？",
+    "relevant_sources": [
+      "06_databases_indexing.md"
+    ],
+    "relevant_heading_substrings": [
+      "MVCC"
+    ],
+    "language": "zh"
+  },
+  {
+    "case_id": "q38-xling-zh2en-oauth",
+    "category": "cross_lingual",
+    "query": "OAuth 2.0 的 PKCE 如何防止授权码拦截攻击？",
+    "question": "OAuth 2.0 的 PKCE 如何防止授权码拦截攻击？",
+    "relevant_sources": [
+      "08_security_auth_handbook.pdf"
+    ],
+    "relevant_heading_substrings": [
+      "Page 1"
+    ],
+    "language": "zh"
   }
 ]
