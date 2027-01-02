@@ -1,0 +1,117 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 1341 >>
+stream
+BT /F2 18 Tf 54 738.0 Td (Incident Response and On-Call SLAs) Tj ET
+BT /F1 11 Tf 54 707.7 Td (Section 1: Severity Levels and Response Targets) Tj ET
+BT /F1 11 Tf 54 692.9 Td (P0 Critical Outage: Complete service unavailability or data loss. The primary) Tj ET
+BT /F1 11 Tf 54 678.0 Td (on-call engineer must acknowledge within 15 minutes and target mitigation within 60) Tj ET
+BT /F1 11 Tf 54 663.1 Td (minutes. A blameless postmortem must be published within 48 hours of resolution.) Tj ET
+BT /F1 11 Tf 54 648.3 Td (P1 High Severity: Major feature degradation affecting more than 20 percent of) Tj ET
+BT /F1 11 Tf 54 633.4 Td (traffic. Primary on-call acknowledges within 30 minutes and targets mitigation) Tj ET
+BT /F1 11 Tf 54 618.6 Td (within 4 hours.) Tj ET
+BT /F1 11 Tf 54 603.7 Td (P2 Medium Severity: Isolated non-critical bug with an available workaround. Triaged) Tj ET
+BT /F1 11 Tf 54 588.9 Td (during the next business day.) Tj ET
+BT /F1 11 Tf 54 574.0 Td (Section 2: Operational Log Retention) Tj ET
+BT /F1 11 Tf 54 559.2 Td (Structured application logs are retained for 7 days in hot Elasticsearch storage for) Tj ET
+BT /F1 11 Tf 54 544.3 Td (interactive queries and archived for 90 days in encrypted cold object storage for) Tj ET
+BT /F1 11 Tf 54 529.5 Td (compliance audits. Metrics are sampled at 10-second intervals.) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 1220 >>
+stream
+BT /F2 18 Tf 54 738.0 Td (API Rate Limiting and Idempotency) Tj ET
+BT /F1 11 Tf 54 707.7 Td (Section 3: Rate Limiting Tiers) Tj ET
+BT /F1 11 Tf 54 692.9 Td (Public unauthenticated endpoints are capped at 1000 requests per minute per IP) Tj ET
+BT /F1 11 Tf 54 678.0 Td (address with a burst allowance of 150 requests. Authenticated API clients receive) Tj ET
+BT /F1 11 Tf 54 663.1 Td (5000 requests per minute per API key.) Tj ET
+BT /F1 11 Tf 54 648.3 Td (When a client exceeds its quota, the API gateway returns HTTP 429 Too Many Requests) Tj ET
+BT /F1 11 Tf 54 633.4 Td (along with a Retry-After header specifying the wait duration in seconds. Clients) Tj ET
+BT /F1 11 Tf 54 618.6 Td (should retry using exponential backoff with full jitter.) Tj ET
+BT /F1 11 Tf 54 603.7 Td (Section 4: Idempotent Write Operations) Tj ET
+BT /F1 11 Tf 54 588.9 Td (All mutating POST endpoints require an Idempotency-Key header containing a) Tj ET
+BT /F1 11 Tf 54 574.0 Td (client-generated UUIDv4. The gateway caches the first response payload in Redis for) Tj ET
+BT /F1 11 Tf 54 559.2 Td (24 hours so retried requests with the same key return the original result without) Tj ET
+BT /F1 11 Tf 54 544.3 Td (duplicating side effects.) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 10 0 R >>
+endobj
+10 0 obj
+<< /Length 1249 >>
+stream
+BT /F2 18 Tf 54 738.0 Td (Zero-Downtime Database Migrations) Tj ET
+BT /F1 11 Tf 54 707.7 Td (Section 5: Expand and Contract Pattern) Tj ET
+BT /F1 11 Tf 54 692.9 Td (Schema changes on production PostgreSQL tables must follow the expand-and-contract) Tj ET
+BT /F1 11 Tf 54 678.0 Td (pattern across multiple deployments. First, add the new nullable column or table.) Tj ET
+BT /F1 11 Tf 54 663.1 Td (Second, deploy application code that dual-writes to both old and new columns. Third,) Tj ET
+BT /F1 11 Tf 54 648.3 Td (backfill historical records in throttled batches of 5000 rows to avoid replication) Tj ET
+BT /F1 11 Tf 54 633.4 Td (lag. Fourth, switch reads to the new column, and finally drop the legacy column in a) Tj ET
+BT /F1 11 Tf 54 618.6 Td (subsequent release.) Tj ET
+BT /F1 11 Tf 54 603.7 Td (Section 6: Lock Safety Rules) Tj ET
+BT /F1 11 Tf 54 588.9 Td (Every migration script must set lock_timeout to 2 seconds \(SET lock_timeout = '2s'\)) Tj ET
+BT /F1 11 Tf 54 574.0 Td (so blocked DDL statements fail fast instead of queueing application queries. New) Tj ET
+BT /F1 11 Tf 54 559.2 Td (indexes on large tables must always use CREATE INDEX CONCURRENTLY to avoid taking an) Tj ET
+BT /F1 11 Tf 54 544.3 Td (ACCESS EXCLUSIVE table lock.) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 12 0 R >>
+endobj
+12 0 obj
+<< /Length 1113 >>
+stream
+BT /F2 18 Tf 54 738.0 Td (Caching and Eviction Policies) Tj ET
+BT /F1 11 Tf 54 707.7 Td (Section 7: Caching Strategies) Tj ET
+BT /F1 11 Tf 54 692.9 Td (User profile reads use the cache-aside pattern with a 300-second TTL in Redis; on a) Tj ET
+BT /F1 11 Tf 54 678.0 Td (cache miss, the service queries PostgreSQL and populates Redis asynchronously.) Tj ET
+BT /F1 11 Tf 54 663.1 Td (Feature flags use write-through caching so configuration updates are immediately) Tj ET
+BT /F1 11 Tf 54 648.3 Td (consistent across all API pods.) Tj ET
+BT /F1 11 Tf 54 633.4 Td (Section 8: Eviction and Stampede Prevention) Tj ET
+BT /F1 11 Tf 54 618.6 Td (Session caches use LRU \(Least Recently Used\) eviction, whereas hot-catalog caches) Tj ET
+BT /F1 11 Tf 54 603.7 Td (use LFU \(Least Frequently Used\) eviction to retain popular items during traffic) Tj ET
+BT /F1 11 Tf 54 588.9 Td (spikes. To prevent cache stampedes when a hot key expires, services coalesce) Tj ET
+BT /F1 11 Tf 54 574.0 Td (concurrent misses using singleflight request deduplication and probabilistic early) Tj ET
+BT /F1 11 Tf 54 559.2 Td (expiration.) Tj ET
+endstream
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000134 00000 n 
+0000000204 00000 n 
+0000000279 00000 n 
+0000000415 00000 n 
+0000001808 00000 n 
+0000001944 00000 n 
+0000003216 00000 n 
+0000003353 00000 n 
+0000004655 00000 n 
+0000004793 00000 n 
+trailer
+<< /Size 13 /Root 1 0 R >>
+startxref
+5959
+%%EOF
