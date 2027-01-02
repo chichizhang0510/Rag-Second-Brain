@@ -23,6 +23,7 @@ from src.ingest.pipeline import SUPPORTED_EXTENSIONS, count_unsupported_files
 from src.llm_client.exceptions import LLMClientError, LLMConfigurationError
 from src.llm_client.factory import create_llm_provider
 from src.llm_client.local_extractive import LocalExtractiveLLM
+from src.retrieve.followup import resolve_followup_query
 from src.retrieve.pipeline import retrieve_from_index
 from src.retrieve.types import RetrievalConfig, RetrievalFilter
 
@@ -216,7 +217,8 @@ def _run_ask_once(
     index: ChunkIndex,
     provider: EmbeddingProvider,
     args: argparse.Namespace,
-) -> int:
+    history: list[tuple[str, str]] | None = None,
+) -> tuple[int, str]:
     if len(index) == 0:
         lang = args.language or ("zh" if _has_cjk(question) else "en")
         exts = ", ".join(sorted(SUPPORTED_EXTENSIONS))
@@ -224,7 +226,7 @@ def _run_ask_once(
             print(f"当前知识库索引为空（未找到受支持的 {exts} 文件）。请添加笔记后运行 'rag index'。")
         else:
             print(f"The knowledge base index is empty — no supported files ({exts}) were indexed. Add notes and run 'rag index'.")
-        return 0
+        return 0, ""
 
     settings = get_settings()
     filt = RetrievalFilter(
@@ -239,16 +241,17 @@ def _run_ask_once(
         rerank_backend=args.rerank_backend,
         filter=None if filt.is_empty() else filt,
     )
+    effective_question = resolve_followup_query(question, history or [])
     t0 = time.perf_counter()
-    hits = retrieve_from_index(question, index, cfg, embedding_provider=provider)
+    hits = retrieve_from_index(effective_question, index, cfg, embedding_provider=provider)
     ret_ms = (time.perf_counter() - t0) * 1000.0
 
     lang = args.language or ("zh" if _has_cjk(question) else "en")
-    messages, citations = build_augmented(hits, question, AugmentOptions(language=lang))
+    messages, citations = build_augmented(hits, effective_question, AugmentOptions(language=lang))
     if getattr(args, "dry_run", False):
         for m in messages:
             print(f"--- {m['role']} ---\n{m['content']}\n")
-        return 0
+        return 0, ""
 
     backend_name, llm = create_llm_provider(
         args.llm,
@@ -287,7 +290,7 @@ def _run_ask_once(
         for disp_idx, (c, h) in enumerate(zip(citations, hits, strict=True), start=1):
             loc = _format_location(c.rel_path, c.source, h.file_type, c.start_line, c.end_line, h.page)
             print(f"  [{disp_idx}] {loc} > {h.heading} ({'+'.join(h.channels)})")
-    return 0
+    return 0, ("" if ver.is_abstention else answer)
 
 
 def _cmd_ask(args: argparse.Namespace) -> int:
@@ -309,7 +312,8 @@ def _cmd_ask(args: argparse.Namespace) -> int:
         embedding_model=model,
     )
     _warn_unknown_tags(index, args.tag or [])
-    return _run_ask_once(args.question, index=index, provider=provider, args=args)
+    rc, _ans = _run_ask_once(args.question, index=index, provider=provider, args=args)
+    return rc
 
 
 def _cmd_chat(args: argparse.Namespace) -> int:
@@ -326,9 +330,10 @@ def _cmd_chat(args: argparse.Namespace) -> int:
         embedding_model=model,
     )
     store = PersistentIndexStore(index_dir)
+    history: list[tuple[str, str]] = []
     print(
         f"Rag-Second-Brain interactive chat ({len(index)} chunks from {kb_dir}).\n"
-        "Type a question, or :help for commands (:sync, :stats, :quit)."
+        "Type a question (follow-ups like 'Why?' or 'Tell me more' carry prior context), or :help for commands."
     )
     while True:
         try:
@@ -345,10 +350,16 @@ def _cmd_chat(args: argparse.Namespace) -> int:
             print(
                 "Available commands:\n"
                 "  :help, :h   Show this help message\n"
+                "  :clear      Reset conversation follow-up context\n"
                 "  :sync       Incrementally re-index changes in the knowledge base\n"
                 "  :stats      Show indexed document/chunk counts and staleness\n"
-                "  :quit, :q   Exit interactive chat"
+                "  :quit, :q   Exit interactive chat\n"
+                "Follow-ups such as 'Why?', 'Tell me more', or pronoun references automatically carry the previous question's topic."
             )
+            continue
+        if low == ":clear":
+            history.clear()
+            print("Conversation context cleared.")
             continue
         if low == ":stats":
             docs = store.list_documents()
@@ -380,7 +391,10 @@ def _cmd_chat(args: argparse.Namespace) -> int:
         if line.startswith(":"):
             print(f"Unknown command {line!r}. Type :help for available commands.")
             continue
-        _run_ask_once(line, index=index, provider=provider, args=args)
+        _rc, ans = _run_ask_once(line, index=index, provider=provider, args=args, history=history)
+        if ans:
+            history.append((resolve_followup_query(line, history), ans))
+            history = history[-4:]
     return 0
 
 

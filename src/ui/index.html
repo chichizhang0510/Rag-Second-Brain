@@ -590,9 +590,10 @@
           <input
             id="question"
             type="text"
-            placeholder="Ask your notes (EN / 中文)..."
+            placeholder="Ask your notes (EN / 中文) or follow up..."
             autocomplete="off"
           />
+          <button type="button" class="subtle" id="btn-new-topic" style="display:none;" title="Clear follow-up context">New Topic</button>
           <button type="button" class="primary" id="btn-ask">Ask</button>
         </div>
 
@@ -707,6 +708,7 @@
     let currentIsSampleCorpus = true;
     let currentKbName = "sample_corpus";
     let serverOnline = true;
+    let conversationHistory = [];
 
     const $ = (id) => document.getElementById(id);
 
@@ -1123,6 +1125,7 @@
         llm_backend: $("llm-backend").value,
         file_types: fileType ? [fileType] : [],
         tags: tag ? [tag] : [],
+        history: conversationHistory.slice(-3),
       };
 
       try {
@@ -1136,6 +1139,11 @@
         }
         const data = await r.json();
         saveHistory(q);
+        if (!data.abstained) {
+          conversationHistory.push({ question: data.resolved_question || q, answer: data.answer });
+          if (conversationHistory.length > 4) conversationHistory = conversationHistory.slice(-4);
+          $("btn-new-topic").style.display = "inline-flex";
+        }
 
         answerBody.className = "answer-body";
         answerBody.innerHTML = renderAnswerWithCitations(data.answer);
@@ -1212,6 +1220,11 @@
     }
 
     $("btn-ask").addEventListener("click", runQuery);
+    $("btn-new-topic").addEventListener("click", () => {
+      conversationHistory = [];
+      $("btn-new-topic").style.display = "none";
+      showStatus("Started a new topic — follow-up context cleared.");
+    });
     $("btn-sync").addEventListener("click", syncIndex);
     $("btn-sync-now").addEventListener("click", syncIndex);
     $("btn-bench").addEventListener("click", openBenchmarks);
