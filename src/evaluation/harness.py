@@ -205,7 +205,7 @@ def run_eval(
     """Evaluate retrieval + grounded generation over a list of EvalCases."""
     cfg = retrieval_config or RetrievalConfig(top_k=5)
     k = cfg.top_k
-    active_llm: LLMProvider = llm or LocalExtractiveLLM()
+    active_llm: LLMProvider = llm or LocalExtractiveLLM(embedding_provider=embedding_provider)
     results: list[CaseResult] = []
 
     for case in cases:
