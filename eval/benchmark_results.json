@@ -10,10 +10,10 @@
     "groundedness": 1.0,
     "citation_precision": 1.0,
     "abstention_accuracy": 1.0,
-    "cross_lingual_accuracy": 0.3333,
-    "index_ms": 11.19,
-    "latency_p50_ms": 3.73,
-    "latency_p95_ms": 7.0
+    "cross_lingual_accuracy": 0.5,
+    "index_ms": 11.97,
+    "latency_p50_ms": 4.56,
+    "latency_p95_ms": 5.16
   },
   {
     "config": "hash-hybrid (baseline)",
@@ -26,10 +26,10 @@
     "groundedness": 1.0,
     "citation_precision": 1.0,
     "abstention_accuracy": 1.0,
-    "cross_lingual_accuracy": 0.1667,
-    "index_ms": 11.19,
-    "latency_p50_ms": 4.42,
-    "latency_p95_ms": 5.74
+    "cross_lingual_accuracy": 0.3333,
+    "index_ms": 11.97,
+    "latency_p50_ms": 5.33,
+    "latency_p95_ms": 5.82
   },
   {
     "config": "dense-multilingual",
@@ -43,9 +43,9 @@
     "citation_precision": 1.0,
     "abstention_accuracy": 1.0,
     "cross_lingual_accuracy": 1.0,
-    "index_ms": 3400.9,
-    "latency_p50_ms": 337.5,
-    "latency_p95_ms": 1039.47
+    "index_ms": 1972.07,
+    "latency_p50_ms": 455.14,
+    "latency_p95_ms": 843.65
   },
   {
     "config": "hybrid-multilingual",
@@ -59,9 +59,9 @@
     "citation_precision": 1.0,
     "abstention_accuracy": 1.0,
     "cross_lingual_accuracy": 1.0,
-    "index_ms": 3400.9,
-    "latency_p50_ms": 172.57,
-    "latency_p95_ms": 362.87
+    "index_ms": 1972.07,
+    "latency_p50_ms": 551.77,
+    "latency_p95_ms": 838.75
   },
   {
     "config": "hybrid-multilingual+rerank",
@@ -75,8 +75,8 @@
     "citation_precision": 1.0,
     "abstention_accuracy": 1.0,
     "cross_lingual_accuracy": 1.0,
-    "index_ms": 3400.9,
-    "latency_p50_ms": 462.67,
-    "latency_p95_ms": 822.27
+    "index_ms": 1972.07,
+    "latency_p50_ms": 1054.88,
+    "latency_p95_ms": 1560.5
   }
 ]
