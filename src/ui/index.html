@@ -369,7 +369,7 @@
         });
         const data = await res.json();
 
-        const formatted = escapeHtml(data.answer).replace(/[(d+)]/g, (_, n) =>
+        const formatted = escapeHtml(data.answer).replace(/\[(\d+)\]/g, (_, n) =>
           '<span class="cite-chip" onclick="highlightSource(' + n + ')">[' + n + ']</span>'
         );
         const bodyEl = document.getElementById('answer-body');
