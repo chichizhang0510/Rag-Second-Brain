@@ -50,6 +50,31 @@ class EncodingWarning:
     warning: str
 
 
+class UnsafeIngestPathError(ValueError):
+    """Raised when a document does not resolve to a location inside the knowledge base."""
+
+
+def resolve_kb_path(path: Path, kb_dir: Path) -> Path:
+    """Return the real path of a document, rejecting files and links outside kb_dir."""
+    try:
+        root = kb_dir.resolve()
+        resolved = path.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise UnsafeIngestPathError("Path could not be resolved safely.") from exc
+    if not resolved.is_relative_to(root):
+        raise UnsafeIngestPathError("Path resolves outside the knowledge base directory.")
+    return resolved
+
+
+def _relative_name(path: Path, kb_dir: Path | None) -> str:
+    if kb_dir is None:
+        return path.name
+    try:
+        return path.relative_to(kb_dir).as_posix()
+    except ValueError:
+        return resolve_kb_path(path, kb_dir).relative_to(kb_dir.resolve()).as_posix()
+
+
 def compute_file_sha256(path: Path) -> str:
     h = hashlib.sha256()
     with path.open("rb") as f:
@@ -58,30 +83,69 @@ def compute_file_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def iter_supported_files(kb_dir: Path) -> list[Path]:
+def _scan_files(kb_dir: Path) -> tuple[list[Path], list[SkippedFile]]:
     if not kb_dir.is_dir():
         raise FileNotFoundError(f"Knowledge base directory not found: {kb_dir}")
-    paths = [
-        p
-        for p in kb_dir.rglob("*")
-        if p.is_file()
-        and p.suffix.lower() in SUPPORTED_EXTENSIONS
-        and not any(part.startswith(".") for part in p.relative_to(kb_dir).parts)
-    ]
-    return sorted(paths)
+    root = kb_dir.resolve()
+    paths: list[Path] = []
+    rejected: list[SkippedFile] = []
+    for p in kb_dir.rglob("*"):
+        rel = p.relative_to(kb_dir)
+        if any(part.startswith(".") for part in rel.parts):
+            continue
+        supported = p.suffix.lower() in SUPPORTED_EXTENSIONS
+        is_link = p.is_symlink()
+        if not supported and not is_link:
+            continue
+        try:
+            resolved = p.resolve()
+        except (OSError, RuntimeError):
+            rejected.append(SkippedFile(rel_path=rel.as_posix(), reason="Path could not be resolved safely."))
+            continue
+        if not resolved.is_relative_to(root):
+            if supported or p.is_dir():
+                rejected.append(
+                    SkippedFile(
+                        rel_path=rel.as_posix(),
+                        reason="Path resolves outside the knowledge base directory.",
+                    )
+                )
+            continue
+        target_rel = resolved.relative_to(root)
+        if is_link and any(part.startswith(".") for part in target_rel.parts):
+            continue
+        if supported and resolved.is_file():
+            paths.append(p)
+    return sorted(paths), sorted(rejected, key=lambda s: s.rel_path)
+
+
+def iter_supported_files(kb_dir: Path) -> list[Path]:
+    return _scan_files(kb_dir)[0]
+
+
+def rejected_kb_paths(kb_dir: Path) -> list[SkippedFile]:
+    """Report entries excluded from ingestion because their resolved paths are unsafe."""
+    return _scan_files(kb_dir)[1]
 
 
 def count_unsupported_files(kb_dir: Path) -> int:
     """Count non-hidden files under kb_dir whose extension is not supported."""
     if not kb_dir.is_dir():
         return 0
-    return sum(
-        1
-        for p in kb_dir.rglob("*")
-        if p.is_file()
-        and p.suffix.lower() not in SUPPORTED_EXTENSIONS
-        and not any(part.startswith(".") for part in p.relative_to(kb_dir).parts)
-    )
+    root = kb_dir.resolve()
+    count = 0
+    for p in kb_dir.rglob("*"):
+        if p.suffix.lower() in SUPPORTED_EXTENSIONS:
+            continue
+        if any(part.startswith(".") for part in p.relative_to(kb_dir).parts):
+            continue
+        try:
+            resolved = p.resolve()
+            if resolved.is_relative_to(root) and resolved.is_file():
+                count += 1
+        except (OSError, RuntimeError):
+            continue
+    return count
 
 
 def ingest_file_records(
@@ -92,6 +156,7 @@ def ingest_file_records(
     chunker_config: ChunkerConfig | None = None,
 ) -> tuple[list[ChunkRecord], str | None]:
     """Track A primary API: ingest a Markdown, PDF, or text file into parent-child ChunkRecords."""
+    read_path = resolve_kb_path(path, kb_dir) if kb_dir is not None else path
     suffix = path.suffix.lower()
     if suffix not in SUPPORTED_EXTENSIONS:
         raise ValueError(f"Unsupported file extension: {suffix}")
@@ -104,12 +169,12 @@ def ingest_file_records(
         parent_max_tokens=settings.parent_max_tokens,
     )
 
-    sha = compute_file_sha256(path)
+    sha = compute_file_sha256(read_path)
     sha8 = sha[:8]
-    rel_path = path.relative_to(kb_dir).as_posix() if kb_dir is not None else path.name
+    rel_path = _relative_name(path, kb_dir)
 
     if suffix in {".md", ".markdown"}:
-        raw, enc_warning = read_text_with_encoding(path)
+        raw, enc_warning = read_text_with_encoding(read_path)
         fm = parse_frontmatter(raw)
         records = chunk_markdown_to_records(
             fm.body,
@@ -126,7 +191,7 @@ def ingest_file_records(
 
     if suffix == ".pdf":
         records = split_pdf_to_chunk_records(
-            path,
+            read_path,
             rel_path=rel_path,
             doc_sha8=sha8,
             parser=active_pdf_parser,
@@ -135,7 +200,7 @@ def ingest_file_records(
         )
         return records, None
 
-    raw, enc_warning = read_text_with_encoding(path)
+    raw, enc_warning = read_text_with_encoding(read_path)
     records = chunk_markdown_to_records(
         raw,
         source=path.name,
@@ -159,10 +224,10 @@ def ingest_directory_records(
     """Ingest all supported files under kb_dir into ChunkRecords, reporting skipped files & encoding warnings."""
     kb_dir = kb_dir.resolve()
     all_records: list[ChunkRecord] = []
-    skipped: list[SkippedFile] = []
+    paths, skipped = _scan_files(kb_dir)
     warnings_out: list[EncodingWarning] = []
 
-    for path in iter_supported_files(kb_dir):
+    for path in paths:
         rel = path.relative_to(kb_dir).as_posix()
         try:
             recs, enc_warning = ingest_file_records(
@@ -241,6 +306,7 @@ def ingest_file(
     When use_ast_chunker (or RAG_USE_AST_CHUNKER) is enabled, routes through the Track A
     AST parent-child chunker and converts ChunkRecords via the thin legacy adapter.
     """
+    read_path = resolve_kb_path(path, kb_dir) if kb_dir is not None else path
     suffix = path.suffix.lower()
     if suffix not in SUPPORTED_EXTENSIONS:
         raise ValueError(f"Unsupported file extension: {suffix}")
@@ -249,9 +315,9 @@ def ingest_file(
     ast_enabled = settings.use_ast_chunker if use_ast_chunker is None else use_ast_chunker
     active_pdf_parser = pdf_parser or settings.pdf_parser
 
-    sha = compute_file_sha256(path)
-    mtime = path.stat().st_mtime
-    rel_path = path.relative_to(kb_dir).as_posix() if kb_dir is not None else path.name
+    sha = compute_file_sha256(read_path)
+    mtime = read_path.stat().st_mtime
+    rel_path = _relative_name(path, kb_dir)
     enc_warning: str | None = None
 
     if ast_enabled:
@@ -274,6 +340,8 @@ def ingest_file(
             encoding_warning=enc_warning,
         )
 
+    if kb_dir is not None:
+        resolve_kb_path(path, kb_dir)
     if suffix in {".md", ".markdown"}:
         file_type = "md"
         tags, chunks, enc_warning = _split_markdown_with_metadata(
@@ -327,8 +395,8 @@ def ingest_directory_with_errors(
     """Ingest all supported files under kb_dir, skipping corrupt/unreadable files."""
     kb_dir = kb_dir.resolve()
     docs: list[IngestedDocument] = []
-    skipped: list[SkippedFile] = []
-    for path in iter_supported_files(kb_dir):
+    paths, skipped = _scan_files(kb_dir)
+    for path in paths:
         rel = path.relative_to(kb_dir).as_posix()
         try:
             docs.append(

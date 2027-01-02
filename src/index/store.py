@@ -19,9 +19,12 @@ from src.index.corpus import ChunkIndex
 from src.ingest.pipeline import (
     EncodingWarning,
     SkippedFile,
+    UnsafeIngestPathError,
     compute_file_sha256,
     ingest_file,
     iter_supported_files,
+    rejected_kb_paths,
+    resolve_kb_path,
 )
 
 logger = logging.getLogger(__name__)
@@ -250,7 +253,7 @@ class PersistentIndexStore:
             updated = 0
             unchanged = 0
             removed = len(set(existing_docs) - set(disk_rel_to_path))
-            skipped: list[SkippedFile] = []
+            skipped: list[SkippedFile] = rejected_kb_paths(kb_dir)
             encoding_warnings: list[EncodingWarning] = []
 
             now_iso = datetime.now(UTC).isoformat()
@@ -263,8 +266,8 @@ class PersistentIndexStore:
             for rel_path in sorted(disk_rel_to_path):
                 path = disk_rel_to_path[rel_path]
                 try:
-                    sha = compute_file_sha256(path)
-                except OSError as exc:
+                    sha = compute_file_sha256(resolve_kb_path(path, kb_dir))
+                except (OSError, UnsafeIngestPathError) as exc:
                     reason = str(exc) or exc.__class__.__name__
                     logger.warning("Skipping unreadable file %s: %s", rel_path, reason)
                     skipped.append(SkippedFile(rel_path=rel_path, reason=reason))
