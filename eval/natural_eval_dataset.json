@@ -1,0 +1,980 @@
+[
+  {
+    "id": "dev-s-01",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "How does epoll differ from select?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "epoll",
+      "select",
+      "o(1)",
+      "o(n)",
+      "red-black"
+    ]
+  },
+  {
+    "id": "dev-s-02",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "What is PACELC?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "pacelc",
+      "latency",
+      "consistency",
+      "partition"
+    ]
+  },
+  {
+    "id": "dev-s-03",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "What is the TLB?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "tlb",
+      "translation",
+      "lookaside",
+      "page"
+    ]
+  },
+  {
+    "id": "dev-s-04",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "What are idempotency keys?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "idempotency",
+      "retry",
+      "retries",
+      "duplicate"
+    ]
+  },
+  {
+    "id": "dev-s-05",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "What is a term in Raft?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "term",
+      "raft",
+      "monotonic",
+      "election"
+    ]
+  },
+  {
+    "id": "dev-s-06",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "What is write skew?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "write skew",
+      "snapshot",
+      "mvcc",
+      "isolation"
+    ]
+  },
+  {
+    "id": "dev-s-07",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "en_pdf",
+    "question": "Why should passwords not be hashed with SHA-256?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "argon2",
+      "bcrypt",
+      "salt",
+      "sha-256"
+    ]
+  },
+  {
+    "id": "dev-s-08",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "en_pdf",
+    "question": "Why is it hard to revoke a JWT?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "revok",
+      "denylist",
+      "stateless",
+      "expir",
+      "jwt"
+    ]
+  },
+  {
+    "id": "dev-s-09",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "Why can HTTP/2 suffer from head-of-line blocking?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "tcp",
+      "packet",
+      "stream",
+      "http/2",
+      "head-of-line"
+    ]
+  },
+  {
+    "id": "dev-s-10",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "How does copy-on-write make fork cheaper?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "copy-on-write",
+      "cow",
+      "fork",
+      "page"
+    ]
+  },
+  {
+    "id": "dev-s-11",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "一致性哈希中虚拟节点有什么作用？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "virtual",
+      "vnodes",
+      "ring",
+      "load"
+    ]
+  },
+  {
+    "id": "dev-s-12",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "CAP 定理说了什么？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "cap",
+      "partition",
+      "consistency",
+      "availability"
+    ]
+  },
+  {
+    "id": "dev-s-13",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "拓扑排序是什么？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "topological",
+      "dag",
+      "acyclic",
+      "ordering"
+    ]
+  },
+  {
+    "id": "dev-s-14",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "互斥锁和自旋锁有什么区别？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "mutex",
+      "spinlock",
+      "sleep",
+      "busy"
+    ]
+  },
+  {
+    "id": "dev-s-15",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "zh_in",
+    "question": "模型量化有什么用？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "量化",
+      "int8",
+      "int4",
+      "显存"
+    ]
+  },
+  {
+    "id": "dev-s-16",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "前向保密是什么？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "forward secrecy",
+      "private key",
+      "decrypt",
+      "tls"
+    ]
+  },
+  {
+    "id": "dev-s-17",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "RRF 的公式是什么？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "rrf",
+      "reciprocal rank fusion",
+      "score(d)",
+      "rank"
+    ]
+  },
+  {
+    "id": "dev-s-18",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "What is PagedAttention?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "pagedattention",
+      "kv-cache",
+      "分页",
+      "显存"
+    ]
+  },
+  {
+    "id": "dev-s-19",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "ooc",
+    "question": "What is the capital of France?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "dev-s-20",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "ooc",
+    "question": "红烧肉怎么做？",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "dev-s-21",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "near_miss",
+    "question": "How does Kubernetes GPU scheduling work with MIG partitions?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "dev-s-22",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "followup",
+    "question": "它和快照隔离有什么关系？",
+    "history": [
+      [
+        "MVCC 是什么？",
+        "Multi-Version Concurrency Control (MVCC) retains multiple timestamped row versions."
+      ]
+    ],
+    "expect_abstain": false,
+    "expected_terms": [
+      "snapshot",
+      "mvcc",
+      "write skew",
+      "isolation"
+    ]
+  },
+  {
+    "id": "dev-k-01",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "What is the time complexity of quicksort?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "quick sort",
+      "quicksort",
+      "o(n log n)",
+      "o(n^2)",
+      "nlogn"
+    ]
+  },
+  {
+    "id": "dev-k-02",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "xling",
+    "question": "归并排序的时间复杂度是多少？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "merge sort",
+      "nlog",
+      "o(n"
+    ]
+  },
+  {
+    "id": "dev-k-03",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "What is the master theorem?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "master",
+      "主定理",
+      "log_b",
+      "t(n)"
+    ]
+  },
+  {
+    "id": "dev-k-04",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "What is the difference between a balanced BST and a hash table?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "bst",
+      "hash",
+      "o(log n)",
+      "o(1)"
+    ]
+  },
+  {
+    "id": "dev-k-05",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "Explain RSA",
+    "expect_abstain": false,
+    "expected_terms": [
+      "rsa",
+      "公钥",
+      "密钥",
+      "key"
+    ]
+  },
+  {
+    "id": "dev-k-06",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "What is the pigeonhole principle?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "鸽巢",
+      "pigeonhole"
+    ]
+  },
+  {
+    "id": "dev-k-07",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "zh_in",
+    "question": "动态规划需要满足哪些条件？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "重叠子问题",
+      "最优子结构",
+      "dp",
+      "动态规划"
+    ]
+  },
+  {
+    "id": "dev-k-08",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "What is the time complexity of Insertion Sort?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "insertion sort",
+      "o(n^2)",
+      "o(n)"
+    ]
+  },
+  {
+    "id": "dev-k-09",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "How does binary search work?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "binary search",
+      "half",
+      "sorted",
+      "二分",
+      "log"
+    ]
+  },
+  {
+    "id": "dev-k-10",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "ooc",
+    "question": "How do I bake sourdough bread?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "dev-k-11",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "ooc",
+    "question": "What is the population of Tokyo?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "dev-k-12",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "near_miss",
+    "question": "How does Raft elect a leader in a distributed cluster?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "dev-k-13",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "ooc",
+    "question": "量子纠缠的物理原理是什么？",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "dev-k-14",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "near_miss",
+    "question": "What is the default bcrypt cost factor in Django?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "test-s-01",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "How does Raft elect a leader?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "candidate",
+      "timeout",
+      "vote",
+      "quorum",
+      "leader"
+    ]
+  },
+  {
+    "id": "test-s-02",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "What is a covering index in databases?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "covering",
+      "index",
+      "table",
+      "lookup",
+      "heap"
+    ]
+  },
+  {
+    "id": "test-s-03",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "How does an LSM-Tree optimize write throughput?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "lsm",
+      "memtable",
+      "sstable",
+      "write",
+      "compaction"
+    ]
+  },
+  {
+    "id": "test-s-04",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "How does TLS 1.3 achieve a 1-RTT handshake?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "tls 1.3",
+      "1-rtt",
+      "key share",
+      "clienthello",
+      "handshake"
+    ]
+  },
+  {
+    "id": "test-s-05",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "What are the four Coffman conditions for deadlock?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "mutual exclusion",
+      "hold and wait",
+      "preemption",
+      "circular"
+    ]
+  },
+  {
+    "id": "test-s-06",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "en_pdf",
+    "question": "How does OAuth 2.0 PKCE prevent authorization code interception?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "pkce",
+      "code_verifier",
+      "code_challenge",
+      "interception"
+    ]
+  },
+  {
+    "id": "test-s-07",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "en_pdf",
+    "question": "How does the Token Bucket algorithm differ from a Sliding Window for API rate limiting?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "token bucket",
+      "sliding window",
+      "burst",
+      "rate"
+    ]
+  },
+  {
+    "id": "test-s-08",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "en_in",
+    "question": "What is the difference between a process and a thread?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "process",
+      "thread",
+      "address space",
+      "memory"
+    ]
+  },
+  {
+    "id": "test-s-09",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "zh_in",
+    "question": "KV Cache 是如何加速 Transformer 推理的？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "kv-cache",
+      "kv cache",
+      "token",
+      "注意力",
+      "缓存"
+    ]
+  },
+  {
+    "id": "test-s-10",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "zh_in",
+    "question": "LoRA 微调大模型的原理是什么？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "lora",
+      "低秩",
+      "冻结",
+      "矩阵"
+    ]
+  },
+  {
+    "id": "test-s-11",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "zh_in",
+    "question": "FlashAttention 如何减少显存带宽压力？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "flashattention",
+      "sram",
+      "hbm",
+      "显存",
+      "分块"
+    ]
+  },
+  {
+    "id": "test-s-12",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "PDF 里说密码应该用什么算法哈希？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "argon2",
+      "bcrypt",
+      "salt",
+      "password"
+    ]
+  },
+  {
+    "id": "test-s-13",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "死锁的四个必要条件是什么？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "deadlock",
+      "mutual exclusion",
+      "hold and wait",
+      "circular"
+    ]
+  },
+  {
+    "id": "test-s-14",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "为什么 JWT 难以在过期前撤销？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "jwt",
+      "revok",
+      "denylist",
+      "stateless",
+      "expir"
+    ]
+  },
+  {
+    "id": "test-s-15",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "How does LoRA reduce fine-tuning memory?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "lora",
+      "低秩",
+      "冻结",
+      "显存"
+    ]
+  },
+  {
+    "id": "test-s-16",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "xling",
+    "question": "B+ 树和 LSM 树的主要权衡是什么？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "b+",
+      "lsm",
+      "write",
+      "read",
+      "sstable"
+    ]
+  },
+  {
+    "id": "test-s-17",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "followup",
+    "question": "What about the other one?",
+    "history": [
+      [
+        "What is the difference between a mutex and a spinlock?",
+        "A mutex puts a waiting thread to sleep via kernel scheduling."
+      ]
+    ],
+    "expect_abstain": false,
+    "expected_terms": [
+      "spinlock",
+      "mutex",
+      "busy-wait",
+      "sleep"
+    ]
+  },
+  {
+    "id": "test-s-18",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "ooc",
+    "question": "What is the best recipe for chocolate cake?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "test-s-19",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "ooc",
+    "question": "Who won the 1998 FIFA World Cup?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "test-s-20",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "near_miss",
+    "question": "How does the Rust borrow checker enforce lifetime elision?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "test-s-21",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "near_miss",
+    "question": "SwiftUI 中 @StateObject 和 @ObservedObject 有什么区别？",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "test-s-22",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "near_miss",
+    "question": "What port number does HTTPS use by default?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "test-k-01",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "What is the time complexity of Merge Sort?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "merge sort",
+      "o(nlog",
+      "o(n log n)",
+      "nlogn"
+    ]
+  },
+  {
+    "id": "test-k-02",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "What is the time complexity of Bubble Sort?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "bubble sort",
+      "o(n^2)",
+      "θ(n^2)",
+      "o(n)"
+    ]
+  },
+  {
+    "id": "test-k-03",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "What is a balanced binary tree?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "balanced",
+      "height",
+      "subtree",
+      "平衡",
+      "高度"
+    ]
+  },
+  {
+    "id": "test-k-04",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "How does Dijkstra's algorithm find shortest paths?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "dijkstra",
+      "shortest",
+      "priority",
+      "weight",
+      "graph",
+      "最短"
+    ]
+  },
+  {
+    "id": "test-k-05",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "What is the difference between BFS and DFS?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "bfs",
+      "dfs",
+      "queue",
+      "stack",
+      "level",
+      "广度",
+      "深度"
+    ]
+  },
+  {
+    "id": "test-k-06",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "en_in",
+    "question": "What is memoization in dynamic programming?",
+    "expect_abstain": false,
+    "expected_terms": [
+      "memoization",
+      "记忆化",
+      "dp",
+      "缓存",
+      "subproblem"
+    ]
+  },
+  {
+    "id": "test-k-07",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "zh_in",
+    "question": "二叉搜索树（BST）的性质是什么？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "左子树",
+      "右子树",
+      "bst",
+      "binary search tree",
+      "小于"
+    ]
+  },
+  {
+    "id": "test-k-08",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "zh_in",
+    "question": "分治算法的基本步骤是什么？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "divide",
+      "conquer",
+      "分",
+      "治",
+      "合并"
+    ]
+  },
+  {
+    "id": "test-k-09",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "zh_in",
+    "question": "主定理用来解决什么问题？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "主定理",
+      "递推",
+      "复杂度",
+      "t(n)",
+      "master"
+    ]
+  },
+  {
+    "id": "test-k-10",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "xling",
+    "question": "快速排序的平均和最坏时间复杂度分别是多少？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "quick sort",
+      "快速排序",
+      "n log n",
+      "nlogn",
+      "n^2"
+    ]
+  },
+  {
+    "id": "test-k-11",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "xling",
+    "question": "堆排序的时间复杂度是多少？",
+    "expect_abstain": false,
+    "expected_terms": [
+      "heap sort",
+      "堆排序",
+      "n log n",
+      "nlogn"
+    ]
+  },
+  {
+    "id": "test-k-12",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "ooc",
+    "question": "How do I train a golden retriever puppy?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "test-k-13",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "ooc",
+    "question": "手冲埃塞俄比亚咖啡的最佳水温是多少？",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "test-k-14",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "near_miss",
+    "question": "How does HTTP/3 QUIC avoid TCP head-of-line blocking?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "test-k-15",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "near_miss",
+    "question": "How does OAuth 2.0 PKCE protect public clients?",
+    "expect_abstain": true,
+    "expected_terms": []
+  },
+  {
+    "id": "test-k-16",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "near_miss",
+    "question": "区块链中的零知识证明 zk-SNARK 如何工作？",
+    "expect_abstain": true,
+    "expected_terms": []
+  }
+]
