@@ -132,3 +132,19 @@ def test_empty_and_unsupported_only_folder_explains_empty_index(tmp_path: Path, 
     err = capsys.readouterr().err
     assert "Index is empty" in err
     assert "unsupported file" in err
+
+
+def test_pdf_loader_strips_page_titles_and_running_headers_from_body() -> None:
+    from src.ingest.pdf_loader import split_pdf_file
+
+    pdf_path = Path("sample_corpus/08_security_auth_handbook.pdf")
+    chunks = split_pdf_file(pdf_path)
+    assert len(chunks) == 3
+    # Page 1 title should be in heading metadata, not glued onto prose body
+    assert not chunks[0].text.startswith("Web Security and Authentication Handbook")
+    assert "OAuth 2.0 with PKCE" not in chunks[0].text[:80]
+    assert "Public clients" in chunks[0].text
+    # Page 3 title should not be glued onto "User passwords must never..."
+    assert not chunks[2].text.startswith("Password Hashing and API Rate Limiting")
+    assert chunks[2].text.startswith("User passwords must never")
+    assert "Password Hashing" in chunks[2].heading
