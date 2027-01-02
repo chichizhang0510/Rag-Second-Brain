@@ -132,6 +132,20 @@ def retrieve_from_index(
             rrf_k=cfg.rrf_k,
             top_k=pool_k,
         )
+        if cfg.top_k >= 8 or cfg.enable_rerank:
+            # Ensure top-3 single-channel champions (crucial for cross-lingual and compound-word queries)
+            # are never evicted from the reranking pool by lower-ranked dual-channel hits.
+            seen_ids = {h.chunk_id for h in hits[: cfg.top_k]}
+            must_include = [h for h in (*dense_hits[:3], *bm25_hits[:3]) if h.chunk_id not in seen_ids]
+            if must_include:
+                dedup_must = []
+                m_seen: set[str] = set()
+                for h in must_include:
+                    if h.chunk_id not in m_seen:
+                        m_seen.add(h.chunk_id)
+                        dedup_must.append(h)
+                keep_base = max(1, cfg.top_k - len(dedup_must))
+                hits = hits[:keep_base] + dedup_must + hits[keep_base:]
     else:
         raise ValueError(f"Unknown retrieval mode: {cfg.mode!r}")
 

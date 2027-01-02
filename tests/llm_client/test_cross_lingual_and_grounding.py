@@ -189,3 +189,42 @@ def test_true_relevance_labels_do_not_mark_unrelated_uncited_high() -> None:
         embedding_provider=HashEmbeddingProvider(dim=32),
     )
     assert labels[1] != "High"
+
+
+def test_renumber_citations_orders_by_appearance() -> None:
+    from src.augment.citations import renumber_citations
+
+    ans, order = renumber_citations("First point [4]. Second point [2]. Repeat [4].", num_sources=5)
+    assert ans == "First point [1]. Second point [2]. Repeat [1]."
+    assert order[:2] == [4, 2]
+    assert sorted(order) == [1, 2, 3, 4, 5]
+
+
+def test_leading_connector_stripped_and_colon_stub_rejected() -> None:
+    from src.llm_client.local_extractive import _build_contiguous_windows, _strip_leading_connector
+
+    assert _strip_leading_connector("However, revoking a JWT requires a denylist.") == "Revoking a JWT requires a denylist."
+    assert _strip_leading_connector("此外，系统还会缓存结果。") == "系统还会缓存结果。"
+
+    wins = _build_contiguous_windows(["RSA 的关键点在于加密和解密用的是不同的密钥：", "公钥对外公开，用来加密。"])
+    assert all(not w.rstrip().endswith(("：", ":")) for w, _ in wins)
+    assert any("公钥对外公开" in w for w, _ in wins)
+
+
+def test_calibrated_source_labels_match_evidence_level() -> None:
+    from src.api.app import _compute_true_relevance_labels
+    from src.embeddings.hash_provider import HashEmbeddingProvider
+
+    hits = [
+        RetrievalHit("c1", "a.md", "A", "a.md > A", "Text A", 0.9),
+        RetrievalHit("c2", "b.md", "B", "b.md > B", "Text B", 0.1),
+    ]
+    labels = _compute_true_relevance_labels(
+        "Question",
+        hits,
+        cited_set={1},
+        abstained=False,
+        embedding_provider=HashEmbeddingProvider(dim=32),
+        calibrated_scores=[0.91, 0.04],
+    )
+    assert labels == ["High", "Low"]

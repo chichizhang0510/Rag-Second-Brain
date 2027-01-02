@@ -62,7 +62,7 @@ class RagSettings:
     rrf_k: int = 60
     enable_rerank: bool = False
     rerank_backend: str = "cross-encoder"  # cross-encoder | lexical
-    rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    rerank_model: str = "BAAI/bge-reranker-v2-m3-int8"
     min_relevance_score: float = 0.0
 
     # Ingestion & storage
@@ -119,7 +119,7 @@ def get_settings(*, repo_root: Path | None = None, reload: bool = False) -> RagS
         rrf_k=_env_int("RAG_RRF_K", 60),
         enable_rerank=_env_bool("RAG_ENABLE_RERANK", False),
         rerank_backend=_env_str("RAG_RERANK_BACKEND", "cross-encoder").lower(),
-        rerank_model=_env_str("RAG_RERANK_MODEL", "Xenova/ms-marco-MiniLM-L-6-v2"),
+        rerank_model=_env_str("RAG_RERANK_MODEL", "BAAI/bge-reranker-v2-m3-int8"),
         min_relevance_score=_env_float("RAG_MIN_RELEVANCE_SCORE", 0.0),
         language=_env_str("RAG_LANGUAGE", "en"),
         max_chunk_chars=max_chunk,

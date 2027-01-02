@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from src.augment.builder import build_augmented
-from src.augment.citations import verify_citations
+from src.augment.citations import renumber_citations, verify_citations
 from src.augment.sanitize import clean_text_for_display
 from src.augment.types import AugmentOptions
 from src.config.settings import get_settings
@@ -183,8 +183,16 @@ def _cmd_search(args: argparse.Namespace) -> int:
         file_types=tuple(args.file_type or ()),
         tags=tuple(args.tag or ()),
     )
+    from src.embeddings.hash_provider import HashEmbeddingProvider
+
+    use_ce_pool = (
+        args.llm in {"auto", "local"}
+        and not isinstance(provider, HashEmbeddingProvider)
+        and not args.rerank
+    )
+    fetch_k = max(args.top_k, 14 if len(index) > 100 else 8) if use_ce_pool else args.top_k
     cfg = RetrievalConfig(
-        top_k=args.top_k,
+        top_k=fetch_k,
         mode=args.mode,
         enable_rerank=args.rerank,
         rerank_backend=args.rerank_backend,
@@ -248,6 +256,16 @@ def _run_ask_once(
         embedding_provider=provider,
     )
     answer = llm.generate(messages)
+    raw_passage_scores = llm.last_passage_scores if isinstance(llm, LocalExtractiveLLM) else {}
+    score_order = (
+        sorted(range(1, len(citations) + 1), key=lambda i: raw_passage_scores.get(i, 0.0), reverse=True)
+        if raw_passage_scores
+        else None
+    )
+    answer, new_order = renumber_citations(answer, len(citations), score_order=score_order)
+    kept_order = new_order[: args.top_k]
+    hits = [hits[i - 1] for i in kept_order]
+    citations = [citations[i - 1] for i in kept_order]
     ver = verify_citations(answer, num_sources=len(citations))
     strength = (
         llm.last_evidence_strength
@@ -266,9 +284,9 @@ def _run_ask_once(
             f"\n--- Sources ({len(citations)}, backend={backend_name}, retrieval={ret_ms:.1f}ms, "
             f"evidence={strength}) ---"
         )
-        for c, h in zip(citations, hits, strict=True):
+        for disp_idx, (c, h) in enumerate(zip(citations, hits, strict=True), start=1):
             loc = _format_location(c.rel_path, c.source, h.file_type, c.start_line, c.end_line, h.page)
-            print(f"  [{c.index}] {loc} > {h.heading} ({'+'.join(h.channels)})")
+            print(f"  [{disp_idx}] {loc} > {h.heading} ({'+'.join(h.channels)})")
     return 0
 
 

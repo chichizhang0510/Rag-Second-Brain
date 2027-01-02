@@ -64,3 +64,36 @@ def verify_citations(answer: str, *, num_sources: int) -> CitationVerification:
         citation_precision=precision,
         grounded=grounded,
     )
+
+
+def renumber_citations(
+    answer: str,
+    num_sources: int,
+    *,
+    score_order: list[int] | None = None,
+) -> tuple[str, list[int]]:
+    """Renumber inline [k] citations in order of first appearance -> [1..n].
+
+    Returns (renumbered_answer, new_order_1based) where new_order_1based[i]
+    is the original 1-based source index that now sits at position i + 1.
+    """
+    valid_range = set(range(1, max(0, num_sources) + 1))
+    seen: list[int] = []
+    for idx in extract_citations(answer):
+        if idx in valid_range and idx not in seen:
+            seen.append(idx)
+
+    remaining_base = score_order if score_order is not None else list(range(1, num_sources + 1))
+    remaining = [i for i in remaining_base if i in valid_range and i not in seen]
+    for i in range(1, num_sources + 1):
+        if i not in seen and i not in remaining:
+            remaining.append(i)
+
+    new_order = seen + remaining
+    old_to_new = {old_idx: new_idx for new_idx, old_idx in enumerate(new_order, start=1)}
+
+    def _repl(m: re.Match[str]) -> str:
+        old_idx = int(m.group(1))
+        return f"[{old_to_new.get(old_idx, old_idx)}]"
+
+    return _CITE_RE.sub(_repl, answer), new_order
