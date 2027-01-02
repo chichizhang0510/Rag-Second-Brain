@@ -1251,7 +1251,7 @@
       row.style.display = "flex";
     }
 
-    async function fetchQueryWithStream(payload, onDelta) {
+    async function fetchQueryWithStream(payload, onDelta, onStage, onMeta) {
       try {
         const r = await fetch("/api/query/stream", {
           method: "POST",
@@ -1284,7 +1284,11 @@
             }
             if (!dataStr) continue;
             const parsed = JSON.parse(dataStr);
-            if (ev === "delta" && parsed.text) {
+            if (ev === "stage" && parsed.stage && onStage) {
+              onStage(parsed.stage);
+            } else if (ev === "meta" && onMeta) {
+              onMeta(parsed);
+            } else if (ev === "delta" && parsed.text) {
               onDelta(parsed.text);
             } else if (ev === "done") {
               finalData = parsed;
@@ -1364,14 +1368,36 @@
 
       try {
         let streamedText = "";
-        const data = await fetchQueryWithStream(payload, (delta) => {
-          streamedText += delta;
-          answerBody.className = "answer-body";
-          answerBody.textContent = streamedText;
-        });
+        const data = await fetchQueryWithStream(
+          payload,
+          (delta) => {
+            streamedText += delta;
+            answerBody.className = "answer-body";
+            answerBody.textContent = streamedText;
+          },
+          (stage) => {
+            if (stage === "retrieving") badge.textContent = "Retrieving...";
+            else if (stage === "generating") badge.textContent = "Generating...";
+          },
+          (meta) => {
+            if (meta && Array.isArray(meta.citations) && meta.citations.length > 0 && typeof renderSources === "function") {
+              renderSources(meta.citations, q);
+            }
+          }
+        );
         saveHistory(q);
         if (!data.abstained) {
-          conversationHistory.push({ question: data.resolved_question || q, answer: data.answer });
+          const cits = Array.isArray(data.citations) ? data.citations : [];
+          const citedCits = cits.filter((c) => c.cited);
+          const primaryCits = citedCits.length > 0 ? citedCits : cits.slice(0, 2);
+          const headingPath = primaryCits.length > 0 ? String(primaryCits[0].heading_path || "") : "";
+          const citedPaths = Array.from(new Set(primaryCits.map((c) => String(c.rel_path || "")).filter(Boolean)));
+          conversationHistory.push({
+            question: data.resolved_question || q,
+            answer: data.answer,
+            heading_path: headingPath,
+            cited_paths: citedPaths,
+          });
           if (conversationHistory.length > 4) conversationHistory = conversationHistory.slice(-4);
           $("btn-new-topic").style.display = "inline-flex";
         }
