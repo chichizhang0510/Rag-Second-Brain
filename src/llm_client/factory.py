@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from src.config.settings import RagSettings, get_settings
+from src.embeddings.protocol import EmbeddingProvider
 from src.llm_client.local_extractive import LocalExtractiveLLM
 from src.llm_client.ollama_provider import OllamaChatLLM
 from src.llm_client.openai_provider import OpenAILLMProvider
@@ -13,6 +14,7 @@ def create_llm_provider(
     backend: str = "auto",
     *,
     settings: RagSettings | None = None,
+    embedding_provider: EmbeddingProvider | None = None,
 ) -> tuple[str, LLMProvider]:
     """Resolve and instantiate an LLMProvider.
 
@@ -34,7 +36,7 @@ def create_llm_provider(
             choice = "local"
 
     if choice == "local":
-        return "local", LocalExtractiveLLM()
+        return "local", LocalExtractiveLLM(embedding_provider=embedding_provider)
     if choice == "ollama":
         return "ollama", OllamaChatLLM(
             model=cfg.ollama_model or "qwen2.5:7b",
