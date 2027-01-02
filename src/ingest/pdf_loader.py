@@ -9,6 +9,7 @@ import logging
 import re
 import warnings
 from collections import Counter
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -18,6 +19,7 @@ from pypdf import PdfReader
 from src.chunking.ast_chunker import ChunkerConfig, chunk_markdown_to_records
 from src.chunking.types import Chunk
 from src.contracts import ChunkRecord
+from src.ingest.paths import sanitize_ingest_message
 
 logger = logging.getLogger(__name__)
 
@@ -321,12 +323,43 @@ def _parse_with_pypdf(path: Path) -> list[ParsedPDFPage]:
     return pages
 
 
+@contextlib.contextmanager
+def _relative_pdf_errors(path: Path, rel_path: str | None = None) -> Iterator[None]:
+    try:
+        yield
+    except Exception as exc:
+        message = str(exc)
+        if rel_path is None:
+            sanitized = sanitize_ingest_message(message, path.parent, path)
+        else:
+            sanitized = message
+            for candidate in sorted({str(path), str(path.absolute())}, key=len, reverse=True):
+                sanitized = sanitized.replace(candidate, rel_path)
+            sanitized = sanitize_ingest_message(sanitized, None)
+        if sanitized == message:
+            raise
+        if isinstance(exc, ValueError):
+            raise ValueError(sanitized) from exc
+        if isinstance(exc, ImportError):
+            raise ImportError(sanitized) from exc
+        raise RuntimeError(sanitized) from exc
+
+
 def parse_pdf_pages(
     path: Path,
     *,
     parser: str = "pymupdf4llm",
 ) -> list[ParsedPDFPage]:
     """Parse a PDF into structured Markdown pages using PyMuPDF4LLM (default), Docling, or pypdf."""
+    with _relative_pdf_errors(path):
+        return _parse_pdf_pages(path, parser=parser)
+
+
+def _parse_pdf_pages(
+    path: Path,
+    *,
+    parser: str = "pymupdf4llm",
+) -> list[ParsedPDFPage]:
     choice = parser.strip().lower()
     if choice == "docling":
         return _parse_with_docling(path)
@@ -357,7 +390,8 @@ def split_pdf_to_chunk_records(
     tags: tuple[str, ...] = (),
 ) -> list[ChunkRecord]:
     """Parse a PDF and emit parent-child ChunkRecords with page numbers and contextual headers."""
-    pages = parse_pdf_pages(path, parser=parser)
+    with _relative_pdf_errors(path, rel_path):
+        pages = _parse_pdf_pages(path, parser=parser)
     if not pages:
         return []
     sha8 = doc_sha8 or hashlib.sha256(path.read_bytes()).hexdigest()[:8]
@@ -458,9 +492,11 @@ def split_pdf_file(
     tags: tuple[str, ...] = (),
     content_hash: str = "",
     parser: str = "pymupdf4llm",
+    rel_path: str | None = None,
 ) -> list[Chunk]:
     """Extract text from each page of a PDF and produce legacy page-attributed Chunks."""
-    pages = parse_pdf_pages(path, parser=parser)
+    with _relative_pdf_errors(path, rel_path):
+        pages = _parse_pdf_pages(path, parser=parser)
     source = path.name
     stem = path.stem
     limit = max_chunk_chars if max_chunk_chars and max_chunk_chars > 0 else 1800

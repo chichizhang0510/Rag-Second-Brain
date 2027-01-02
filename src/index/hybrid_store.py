@@ -37,6 +37,7 @@ from src.embeddings.protocol import (
     SparseEmbeddingProvider,
 )
 from src.index.store import DocumentSummary, StalenessReport, SyncStats
+from src.ingest.paths import sanitize_ingest_message
 from src.ingest.pipeline import (
     EncodingWarning,
     SkippedFile,
@@ -835,7 +836,7 @@ class SQLiteHybridIndexStore:
                     if enc_warn:
                         encoding_warnings.append(EncodingWarning(rel_path=rel_path, warning=enc_warn))
                 except Exception as exc:
-                    reason = str(exc) or exc.__class__.__name__
+                    reason = sanitize_ingest_message(str(exc) or exc.__class__.__name__, root, abs_path)
                     logger.warning("Skipping unreadable file %s: %s", rel_path, reason)
                     skipped.append(SkippedFile(rel_path=rel_path, reason=reason))
                     if rel_path in existing:

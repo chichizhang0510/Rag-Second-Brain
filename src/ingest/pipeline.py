@@ -18,6 +18,7 @@ from src.chunking.types import Chunk
 from src.config.settings import get_settings
 from src.contracts import ChunkRecord
 from src.ingest.frontmatter import parse_frontmatter
+from src.ingest.paths import sanitize_ingest_message
 from src.ingest.pdf_loader import split_pdf_file, split_pdf_to_chunk_records
 from src.ingest.text_loader import read_text_with_encoding, split_text_file
 
@@ -240,7 +241,7 @@ def ingest_directory_records(
             if enc_warning:
                 warnings_out.append(EncodingWarning(rel_path=rel, warning=enc_warning))
         except Exception as exc:
-            reason = str(exc) or exc.__class__.__name__
+            reason = sanitize_ingest_message(str(exc) or exc.__class__.__name__, kb_dir, path)
             logger.warning("Skipping unreadable file %s: %s", rel, reason)
             skipped.append(SkippedFile(rel_path=rel, reason=reason))
     return all_records, skipped, warnings_out
@@ -358,6 +359,7 @@ def ingest_file(
             overlap_chars=overlap_chars,
             content_hash=sha[:16],
             parser=active_pdf_parser,
+            rel_path=rel_path if kb_dir is not None else None,
         )
     else:
         file_type = "txt"
@@ -410,7 +412,7 @@ def ingest_directory_with_errors(
                 )
             )
         except Exception as exc:
-            reason = str(exc) or exc.__class__.__name__
+            reason = sanitize_ingest_message(str(exc) or exc.__class__.__name__, kb_dir, path)
             logger.warning("Skipping unreadable file %s: %s", rel, reason)
             skipped.append(SkippedFile(rel_path=rel, reason=reason))
     return docs, skipped

@@ -31,6 +31,7 @@ from src.embeddings.factory import create_embedding_provider
 from src.embeddings.protocol import EmbeddingProvider
 from src.evaluation.benchmark_format import enrich_benchmark_results
 from src.index.hybrid_store import RetrievedCandidate, SQLiteHybridIndexStore
+from src.ingest.paths import sanitize_ingest_message
 from src.ingest.pipeline import SUPPORTED_EXTENSIONS, count_unsupported_files
 from src.ingest.text_loader import read_text_with_encoding
 from src.llm_client.exceptions import LLMClientError, LLMConfigurationError
@@ -471,11 +472,17 @@ class AppState:
             elapsed_ms=round(stats.elapsed_ms, 2),
             rebuilt_all=stats.rebuilt_all,
             skipped_files=[
-                SkippedFileOut(rel_path=s.rel_path, reason=s.reason)
+                SkippedFileOut(
+                    rel_path=s.rel_path,
+                    reason=sanitize_ingest_message(s.reason, self.kb_dir, self.kb_dir / s.rel_path),
+                )
                 for s in stats.skipped_files
             ],
             encoding_warnings=[
-                EncodingWarningOut(rel_path=w.rel_path, warning=w.warning)
+                EncodingWarningOut(
+                    rel_path=w.rel_path,
+                    warning=sanitize_ingest_message(w.warning, self.kb_dir, self.kb_dir / w.rel_path),
+                )
                 for w in stats.encoding_warnings
             ],
         )
@@ -555,14 +562,30 @@ def create_app(
         raw_skipped = meta.get("skipped_files_json")
         if raw_skipped:
             try:
-                skipped_files = json.loads(raw_skipped)
+                skipped_files = [
+                    {
+                        "rel_path": item["rel_path"],
+                        "reason": sanitize_ingest_message(
+                            item["reason"], state.kb_dir, state.kb_dir / item["rel_path"]
+                        ),
+                    }
+                    for item in json.loads(raw_skipped)
+                ]
             except Exception:
                 skipped_files = []
         encoding_warnings: list[dict[str, str]] = []
         raw_enc_warn = meta.get("encoding_warnings_json")
         if raw_enc_warn:
             try:
-                encoding_warnings = json.loads(raw_enc_warn)
+                encoding_warnings = [
+                    {
+                        "rel_path": item["rel_path"],
+                        "warning": sanitize_ingest_message(
+                            item["warning"], state.kb_dir, state.kb_dir / item["rel_path"]
+                        ),
+                    }
+                    for item in json.loads(raw_enc_warn)
+                ]
             except Exception:
                 encoding_warnings = []
         unsupported_count = count_unsupported_files(state.kb_dir)
@@ -619,7 +642,15 @@ def create_app(
                 "modified_count": stale.modified_count,
                 "removed_count": stale.removed_count,
             },
-            "meta": {k: v for k, v in meta.items() if k != "skipped_files_json"},
+            "meta": {
+                k: (
+                    json.dumps(encoding_warnings, ensure_ascii=False)
+                    if k == "encoding_warnings_json"
+                    else v
+                )
+                for k, v in meta.items()
+                if k != "skipped_files_json"
+            },
             "documents": [
                 {
                     "rel_path": d.rel_path,
