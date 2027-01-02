@@ -503,13 +503,38 @@
     table.bench th:first-child, table.bench td:first-child { text-align: left; }
     table.bench th { color: var(--muted); font-weight: 600; }
 
-    @media (max-width: 640px) {
+    .pill.conn-ok { border-color: rgba(52, 211, 153, 0.45); color: #6ee7b7; }
+    .pill.conn-offline { border-color: rgba(248, 113, 113, 0.65); background: rgba(127, 29, 29, 0.35); color: #fecaca; }
+    .stats-bar.is-offline .pill:not(.conn-offline) { opacity: 0.55; }
+    .mobile-jump-row {
+      display: none;
+      margin-top: 12px;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .mobile-back-btn { display: none; }
+    .modal-note {
+      background: rgba(96, 165, 250, 0.12);
+      border: 1px solid rgba(96, 165, 250, 0.35);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 0 0 12px;
+      color: #dbeafe;
+      font-size: 0.84rem;
+    }
+
+    @media (max-width: 768px) {
       .shell { padding: 16px 14px 48px; }
       .input-row { flex-direction: column; }
       .input-row button.primary { width: 100%; min-height: 44px; }
-      .cite-btn { min-width: 44px; min-height: 44px; font-size: 0.86rem; margin: 2px 3px; }
-      select, .controls input[type="text"], button { min-height: 44px; }
-      .controls input[type="checkbox"] { width: 22px; height: 22px; }
+      .cite-btn { min-width: 44px; min-height: 44px; font-size: 0.88rem; margin: 2px 3px; }
+      select, .controls input[type="text"], button, button.subtle, button.primary, .chip, summary { min-height: 44px !important; box-sizing: border-box; }
+      .chip { padding: 8px 14px; display: inline-flex; align-items: center; }
+      .stats-bar button, .modal-header button, .btn-view-note, #btn-clear-history, #btn-jump-sources, #btn-back-answer { min-height: 44px !important; min-width: 44px; padding: 8px 14px; display: inline-flex; align-items: center; justify-content: center; }
+      .advanced-panel summary { display: flex; align-items: center; padding: 8px 0; }
+      .controls input[type="checkbox"] { width: 24px; height: 24px; }
+      .mobile-jump-row.visible { display: flex; }
+      .mobile-back-btn { display: inline-flex; align-items: center; }
     }
   </style>
 </head>
@@ -521,7 +546,8 @@
         <h1>Second Brain</h1>
         <p>Ask your Markdown, PDF &amp; text notes — English &amp; 中文, 100% local</p>
       </div>
-      <div class="stats-bar" aria-label="Knowledge base status">
+      <div class="stats-bar" id="stats-bar" aria-label="Knowledge base status">
+        <span class="pill conn-ok" id="stat-conn" role="status"><strong>Online</strong></span>
         <span class="pill" id="stat-kb" title="Knowledge base directory">KB: <strong>--</strong></span>
         <span class="pill" id="stat-docs">Docs: <strong>--</strong></span>
         <span class="pill" id="stat-chunks">Chunks: <strong>--</strong></span>
@@ -536,6 +562,10 @@
         <div class="banner-actions">
           <button type="button" id="btn-sync-now" class="primary">Sync Now</button>
         </div>
+      </div>
+
+      <div id="empty-banner" class="banner warn" role="status">
+        <span id="empty-text"></span>
       </div>
 
       <div id="skipped-banner" class="banner warn" role="status">
@@ -566,12 +596,9 @@
           <button type="button" class="primary" id="btn-ask">Ask</button>
         </div>
 
-        <div class="chips-row" aria-label="Sample questions">
+        <div class="chips-row" id="sample-chips-row" style="display:none;" aria-label="Sample questions">
           <span class="chips-label">Try:</span>
-          <button type="button" class="chip" data-q="How does Raft elect a leader?">How does Raft elect a leader?</button>
-          <button type="button" class="chip" data-q="KV Cache 是如何加速 Transformer 推理的？">KV Cache 如何加速推理？</button>
-          <button type="button" class="chip" data-q="How does FlashAttention reduce GPU memory traffic?">FlashAttention (EN↔中文)</button>
-          <button type="button" class="chip" data-q="What is the best recipe for chocolate cake?">Unanswerable demo</button>
+          <div id="sample-chips" style="display:inline-flex;flex-wrap:wrap;gap:6px;"></div>
         </div>
 
         <div class="chips-row" id="history-row" style="display:none;" aria-label="Recent questions">
@@ -627,7 +654,7 @@
       </section>
 
       <div class="layout">
-        <section class="panel" aria-label="Answer">
+        <section class="panel" id="answer-panel" aria-label="Answer">
           <div class="panel-head">
             <h2>Answer</h2>
             <span class="badge" id="grounding-badge">Ready</span>
@@ -637,13 +664,19 @@
               Ask a question above or click a sample prompt to search your notes with grounded citations.
             </div>
             <div class="answer-meta" id="answer-meta" style="display:none;"></div>
+            <div class="mobile-jump-row" id="mobile-jump-row">
+              <button type="button" id="btn-jump-sources" class="subtle">Jump to Sources</button>
+            </div>
           </div>
         </section>
 
-        <section class="panel" aria-label="Retrieved Sources">
+        <section class="panel" id="sources-panel" aria-label="Retrieved Sources">
           <div class="panel-head">
             <h2 id="sources-heading">Sources</h2>
-            <span class="badge" id="sources-count">0</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <button type="button" id="btn-back-answer" class="subtle mobile-back-btn">Back to Answer</button>
+              <span class="badge" id="sources-count">0</span>
+            </div>
           </div>
           <div id="sources-list">
             <p style="color:var(--muted);font-size:0.86rem;margin:0;">
@@ -670,6 +703,10 @@
     const HISTORY_KEY = "rag_second_brain_history_v1";
     let isQuerying = false;
     let lastAction = null;
+    let lastFocusedBeforeModal = null;
+    let currentIsSampleCorpus = true;
+    let currentKbName = "sample_corpus";
+    let serverOnline = true;
 
     const $ = (id) => document.getElementById(id);
 
@@ -692,6 +729,49 @@
     function hideError() {
       $("error-banner").classList.remove("visible");
       lastAction = null;
+    }
+
+    function humanizeError(err) {
+      const raw = String((err && err.message) || err || "").trim();
+      if (!raw || /failed to fetch|networkerror|load failed|fetch failed|err_connection/i.test(raw)) {
+        return "Cannot reach the local Rag-Second-Brain server. Make sure 'rag serve' is running and try again.";
+      }
+      return raw;
+    }
+
+    function setServerOnline(online) {
+      serverOnline = online;
+      const bar = $("stats-bar");
+      const conn = $("stat-conn");
+      if (online) {
+        bar.classList.remove("is-offline");
+        conn.className = "pill conn-ok";
+        conn.innerHTML = "<strong>Online</strong>";
+      } else {
+        bar.classList.add("is-offline");
+        conn.className = "pill conn-offline";
+        conn.innerHTML = "<strong>Server Offline</strong>";
+      }
+    }
+
+    function renderSampleChips(items) {
+      const row = $("sample-chips-row");
+      const box = $("sample-chips");
+      if (!items || !items.length) {
+        row.style.display = "none";
+        box.innerHTML = "";
+        return;
+      }
+      row.style.display = "flex";
+      box.innerHTML = items
+        .map((item) => '<button type="button" class="chip" data-q="' + escapeHtml(item.query) + '">' + escapeHtml(item.label) + "</button>")
+        .join("");
+      box.querySelectorAll(".chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          $("question").value = btn.dataset.q || "";
+          runQuery();
+        });
+      });
     }
 
     function showStatus(msg) {
@@ -765,18 +845,34 @@
       });
     }
 
-    async function loadStats() {
+    async function loadStats(opts) {
+      const silent = Boolean(opts && opts.silent);
       try {
         const r = await fetch("/api/stats");
         if (!r.ok) {
           throw new Error(await parseErrorDetail(r));
         }
         const data = await r.json();
+        const wasOffline = !serverOnline;
+        setServerOnline(true);
+        if (wasOffline) hideError();
+
+        currentIsSampleCorpus = Boolean(data.is_sample_corpus);
+        currentKbName = data.kb_name || "notes";
         $("stat-kb").classList.remove("offline");
-        $("stat-kb").innerHTML = "KB: <strong>" + escapeHtml(data.kb_name || "notes") + "</strong>";
+        $("stat-kb").innerHTML = "KB: <strong>" + escapeHtml(currentKbName) + "</strong>";
         $("stat-kb").title = data.kb_dir || "";
         $("stat-docs").innerHTML = "Docs: <strong>" + data.total_documents + "</strong>";
         $("stat-chunks").innerHTML = "Chunks: <strong>" + data.total_chunks + "</strong>";
+
+        renderSampleChips(data.sample_questions || []);
+
+        if (data.is_empty) {
+          $("empty-text").textContent = data.empty_reason || "Index is empty — no supported notes (.md, .pdf, .txt) found in this folder.";
+          $("empty-banner").classList.add("visible");
+        } else {
+          $("empty-banner").classList.remove("visible");
+        }
 
         const tagSel = $("tag");
         const prevTag = tagSel.value;
@@ -800,11 +896,29 @@
           $("stale-banner").classList.remove("visible");
         }
 
-        renderSkippedBanner(data.skipped_files || []);
+        const skipped = data.skipped_files || [];
+        const encWarns = data.encoding_warnings || [];
+        if (skipped.length || encWarns.length) {
+          const msgs = [];
+          if (skipped.length) {
+            const names = skipped.slice(0, 3).map((s) => s.rel_path).join(", ");
+            const more = skipped.length > 3 ? " and " + (skipped.length - 3) + " more" : "";
+            msgs.push("Skipped " + skipped.length + " unreadable file(s): " + names + more + ".");
+          }
+          if (encWarns.length) {
+            const enames = encWarns.slice(0, 2).map((w) => w.rel_path).join(", ");
+            msgs.push("Decoded " + encWarns.length + " non-UTF-8 file(s) (" + enames + ") automatically.");
+          }
+          $("skipped-text").textContent = msgs.join(" ");
+          $("skipped-banner").classList.add("visible");
+        } else {
+          $("skipped-banner").classList.remove("visible");
+        }
       } catch (err) {
-        $("stat-kb").classList.add("offline");
-        $("stat-kb").innerHTML = "<strong>Offline</strong>";
-        showError("Could not reach the local server: " + (err.message || err), loadStats);
+        setServerOnline(false);
+        if (!silent) {
+          showError(humanizeError(err), () => loadStats());
+        }
       }
     }
 
@@ -833,7 +947,8 @@
         renderSkippedBanner(data.skipped_files || []);
         await loadStats();
       } catch (err) {
-        showError("Index sync failed: " + (err.message || err), syncIndex);
+        if (/failed to fetch|networkerror|load failed/i.test(String(err && err.message || err))) setServerOnline(false);
+        showError("Index sync failed: " + humanizeError(err), syncIndex);
       } finally {
         btn.textContent = "Sync Index";
         btn.disabled = false;
@@ -893,7 +1008,18 @@
       );
     }
 
+    function getModalFocusable() {
+      const modal = $("modal-backdrop").querySelector(".modal");
+      if (!modal) return [];
+      return Array.from(
+        modal.querySelectorAll('a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')
+      ).filter((el) => el.offsetParent !== null);
+    }
+
     function openModal(title, htmlContent) {
+      if (!$("modal-backdrop").classList.contains("open")) {
+        lastFocusedBeforeModal = document.activeElement;
+      }
       $("modal-title").textContent = title;
       $("modal-body").innerHTML = htmlContent;
       $("modal-backdrop").classList.add("open");
@@ -902,6 +1028,10 @@
 
     function closeModal() {
       $("modal-backdrop").classList.remove("open");
+      if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === "function" && document.contains(lastFocusedBeforeModal)) {
+        lastFocusedBeforeModal.focus();
+      }
+      lastFocusedBeforeModal = null;
     }
 
     async function viewSourceNote(relPath) {
@@ -912,7 +1042,7 @@
         const data = await r.json();
         $("modal-body").innerHTML = '<pre class="modal-pre">' + escapeHtml(data.content) + "</pre>";
       } catch (err) {
-        $("modal-body").innerHTML = '<p style="color:var(--red);">Could not load note: ' + escapeHtml(err.message || err) + "</p>";
+        $("modal-body").innerHTML = '<p style="color:var(--red);">Could not load note: ' + escapeHtml(humanizeError(err)) + "</p>";
       }
     }
 
@@ -937,13 +1067,17 @@
             "<td>" + Number(row.latency_p50_ms).toFixed(1) + " ms</td>" +
           "</tr>"
         ).join("");
+        const customNotice = !currentIsSampleCorpus
+          ? '<div class="modal-note"><strong>Custom folder loaded (' + escapeHtml(currentKbName) + '):</strong> These precomputed numbers measure the built-in 8-document <code>sample_corpus</code>, not your current folder. To benchmark your own corpus, run <code>rag eval --kb-dir &lt;path&gt; --dataset &lt;cases.json&gt;</code>.</div>'
+          : "";
         $("modal-body").innerHTML =
-          '<p style="color:var(--muted);margin-top:0;">Measured on <code>sample_corpus</code> using <code>rag eval</code> (English, Chinese, cross-lingual, and unanswerable queries).</p>' +
+          customNotice +
+          '<p style="color:var(--muted);margin-top:0;">Reference benchmark on the built-in 8-document <code>sample_corpus</code> (38 EN/中文, cross-lingual, and unanswerable cases). See README for the 66-file mixed-corpus evaluation.</p>' +
           '<div style="overflow-x:auto;"><table class="bench"><thead><tr>' +
           "<th>Config</th><th>R@1</th><th>R@5</th><th>MRR</th><th>Abst</th><th>X-Ling</th><th>p50</th>" +
           "</tr></thead><tbody>" + rows + "</tbody></table></div>";
       } catch (err) {
-        $("modal-body").innerHTML = '<p style="color:var(--red);">Failed to load benchmarks: ' + escapeHtml(err.message || err) + "</p>";
+        $("modal-body").innerHTML = '<p style="color:var(--red);">Failed to load benchmarks: ' + escapeHtml(humanizeError(err)) + "</p>";
       }
     }
 
@@ -1023,11 +1157,19 @@
           badge.textContent = "Grounded · Low Evidence";
         }
 
+        setServerOnline(true);
         answerMeta.style.display = "flex";
         answerMeta.innerHTML =
           "<span>Backend: " + escapeHtml(data.llm_backend) + "</span>" +
           "<span>Mode: " + escapeHtml(data.mode) + (data.reranked ? " + rerank" : "") + "</span>" +
           "<span>Total: " + data.total_ms + " ms (retrieval " + data.retrieval_ms + " ms)</span>";
+        const jumpRow = $("mobile-jump-row");
+        if ((data.citations || []).length > 0) {
+          $("btn-jump-sources").textContent = "Jump to Sources (" + data.citations.length + ")";
+          jumpRow.classList.add("visible");
+        } else {
+          jumpRow.classList.remove("visible");
+        }
 
         const cits = data.citations || [];
         $("sources-count").textContent = String(cits.length);
@@ -1057,7 +1199,11 @@
         answerMeta.style.display = "none";
         $("sources-count").textContent = "0";
         sourcesList.innerHTML = '<p style="color:var(--muted);font-size:0.86rem;margin:0;">No results loaded.</p>';
-        showError("Query failed: " + (err.message || err), runQuery);
+        if (/failed to fetch|networkerror|load failed/i.test(String((err && err.message) || err))) {
+          setServerOnline(false);
+        }
+        $("mobile-jump-row").classList.remove("visible");
+        showError(humanizeError(err), runQuery);
       } finally {
         isQuerying = false;
         btn.disabled = false;
@@ -1079,9 +1225,38 @@
     $("modal-backdrop").addEventListener("click", (e) => {
       if (e.target === $("modal-backdrop")) closeModal();
     });
+    $("btn-jump-sources").addEventListener("click", () => {
+      $("sources-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+    $("btn-back-answer").addEventListener("click", () => {
+      $("answer-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && $("modal-backdrop").classList.contains("open")) {
+      if (!$("modal-backdrop").classList.contains("open")) return;
+      if (e.key === "Escape") {
         closeModal();
+        return;
+      }
+      if (e.key === "Tab") {
+        const focusable = getModalFocusable();
+        if (!focusable.length) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !$("modal-backdrop").contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last || !$("modal-backdrop").contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
       }
     });
 
@@ -1092,12 +1267,12 @@
       }
     });
 
-    document.querySelectorAll(".chips-row .chip").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        $("question").value = btn.dataset.q || "";
-        runQuery();
-      });
-    });
+    window.addEventListener("focus", () => loadStats({ silent: true }));
+    setInterval(() => {
+      if (document.visibilityState === "visible" && !isQuerying) {
+        loadStats({ silent: true });
+      }
+    }, 5000);
 
     renderHistory();
     loadStats().then(() => {
