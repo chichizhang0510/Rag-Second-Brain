@@ -98,3 +98,94 @@ def test_retrieval_deduplicates_near_identical_and_heading_only_chunks() -> None
     sources = [h.source for h in hits]
     assert "raft-review.md" not in sources
     assert len([s for s in sources if "attention" in s]) == 1
+
+
+def test_headings_and_fragments_excluded_from_answers() -> None:
+    hits = [
+        RetrievalHit(
+            chunk_id="raft-1",
+            source="raft.md",
+            heading="Raft summary (copied from lecture)",
+            heading_path="raft.md > Raft summary (copied from lecture)",
+            text=(
+                "# Raft summary (copied from lecture)\n\n"
+                "tags: distributed, consensus\n\n"
+                "A Raft follower becomes a candidate when its randomized election timeout expires "
+                "without receiving a heartbeat from the current leader.\n\n"
+                "interception attacks by."
+            ),
+            score=0.95,
+        ),
+    ]
+    llm = LocalExtractiveLLM()
+    msgs, cits = build_augmented(hits, "How does Raft elect a leader?", AugmentOptions(language="en"))
+    ans = llm.generate(msgs)
+    assert "copied from lecture" not in ans.lower()
+    assert "tags:" not in ans.lower()
+    assert "attacks by." not in ans.lower()
+    assert "candidate" in ans.lower()
+    assert "[1]" in ans
+
+
+def test_near_duplicate_sentences_are_deduplicated() -> None:
+    hits = [
+        RetrievalHit(
+            chunk_id="cap-1",
+            source="cap.md",
+            heading="CAP",
+            heading_path="cap.md > CAP",
+            text=(
+                "During a network partition, the CAP theorem requires choosing between consistency and availability. "
+                "During a network partition, the CAP theorem requires choosing between strong consistency and availability."
+            ),
+            score=0.9,
+        ),
+    ]
+    llm = LocalExtractiveLLM()
+    msgs, _ = build_augmented(hits, "What is the CAP theorem?", AugmentOptions(language="en"))
+    ans = llm.generate(msgs)
+    assert ans.count("[1]") == 1
+
+
+def test_same_language_preferred_when_evidence_exists() -> None:
+    hits = [
+        RetrievalHit(
+            chunk_id="cap-zh",
+            source="cap_zh.md",
+            heading="CAP 定理",
+            heading_path="cap_zh.md > CAP 定理",
+            text="在分布式系统中，CAP 定理指出网络分区发生时必须在一致性和可用性之间权衡。",
+            score=0.9,
+        ),
+        RetrievalHit(
+            chunk_id="cap-en",
+            source="cap_en.md",
+            heading="CAP Theorem",
+            heading_path="cap_en.md > CAP Theorem",
+            text="The CAP theorem states that during a network partition a distributed store must choose between consistency and availability.",
+            score=0.88,
+        ),
+    ]
+    llm = LocalExtractiveLLM()
+    msgs, _ = build_augmented(hits, "What is the CAP theorem?", AugmentOptions(language="en"))
+    ans = llm.generate(msgs)
+    assert "CAP theorem" in ans
+    assert "分布式" not in ans
+
+
+def test_true_relevance_labels_do_not_mark_unrelated_uncited_high() -> None:
+    from src.api.app import _compute_true_relevance_labels
+    from src.embeddings.hash_provider import HashEmbeddingProvider
+
+    hits = [
+        RetrievalHit("c1", "cap.md", "CAP", "cap.md > CAP", "CAP theorem consistency availability partition.", 0.016),
+        RetrievalHit("c2", "cooking.md", "Pasta", "cooking.md > Pasta", "Boil salted water for ten minutes.", 0.015),
+    ]
+    labels = _compute_true_relevance_labels(
+        "What is the CAP theorem?",
+        hits,
+        cited_set={1},
+        abstained=False,
+        embedding_provider=HashEmbeddingProvider(dim=32),
+    )
+    assert labels[1] != "High"
