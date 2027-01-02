@@ -5,7 +5,7 @@ from __future__ import annotations
 from src.config.settings import RagSettings, get_settings
 from src.embeddings.protocol import EmbeddingProvider
 from src.llm_client.local_extractive import LocalExtractiveLLM
-from src.llm_client.ollama_provider import OllamaChatLLM
+from src.llm_client.ollama_provider import DEFAULT_OLLAMA_MODEL, OllamaChatLLM
 from src.llm_client.openai_provider import OpenAILLMProvider
 from src.llm_client.protocol import LLMProvider
 
@@ -39,7 +39,7 @@ def create_llm_provider(
         return "local", LocalExtractiveLLM(embedding_provider=embedding_provider)
     if choice == "ollama":
         return "ollama", OllamaChatLLM(
-            model=cfg.ollama_model or "qwen2.5:7b",
+            model=cfg.ollama_model or DEFAULT_OLLAMA_MODEL,
             host=cfg.ollama_host,
         )
     if choice == "openai":
