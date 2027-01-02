@@ -25,8 +25,8 @@ _META_PREAMBLE_RE = re.compile(
 )
 
 _DISCLOSURE_RE = re.compile(
-    r"(?:notes? do not (?:cover|mention|contain)|not covered in (?:your|the) notes|"
-    r"笔记中未(?:涵盖|提到|找到)|知识库中未(?:涵盖|提到|找到))",
+    r"(?:notes? do not (?:cover|mention|contain)|do not mention|not covered in (?:your|the) notes|"
+    r"笔记中未(?:涵盖|提到|找到)|但未(?:涵盖|提到|找到)|知识库中未(?:涵盖|提到|找到))",
     re.IGNORECASE,
 )
 
@@ -219,7 +219,10 @@ class SentenceAttributionGuard:
 
             # A sentence is supported only when both sentence-to-passage attribution AND
             # the cited passage's query relevance clear their floors.
-            source_is_relevant = best_source_score >= self.config.crag_ambiguous_threshold
+            source_is_relevant = (
+                best_source_score >= self.config.crag_ambiguous_threshold
+                or (crag_decision.route != "incorrect" and best_source_score >= self.config.crag_low_rerank_floor)
+            )
             supported = (
                 best_attr >= self.config.attribution_support_threshold and source_is_relevant
             )

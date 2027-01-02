@@ -52,10 +52,13 @@ class GenerationConfig:
     max_evidence_passages: int = 8
     max_passage_chars: int = 900
 
-    # CRAG three-way routing thresholds
+    # CRAG three-way routing thresholds (calibrated multi-signal sufficiency)
     crag_correct_threshold: float = 0.65
-    crag_ambiguous_threshold: float = 0.30
-    subquery_coverage_threshold: float = 0.35
+    crag_ambiguous_threshold: float = 0.20
+    subquery_coverage_threshold: float = 0.20
+    crag_dense_support_threshold: float = 0.56
+    crag_margin_ratio_threshold: float = 3.0
+    crag_low_rerank_floor: float = 0.025
 
     # Sentence-level attribution guard thresholds
     attribution_support_threshold: float = 0.35
@@ -93,8 +96,8 @@ class GenerationConfig:
             max_evidence_passages=_env_int("RAG_GEN_MAX_PASSAGES", 8),
             max_passage_chars=_env_int("RAG_GEN_MAX_PASSAGE_CHARS", 900),
             crag_correct_threshold=_env_float("RAG_CRAG_CORRECT_THRESHOLD", 0.65),
-            crag_ambiguous_threshold=_env_float("RAG_CRAG_AMBIGUOUS_THRESHOLD", 0.30),
-            subquery_coverage_threshold=_env_float("RAG_SUBQUERY_COVERAGE_THRESHOLD", 0.35),
+            crag_ambiguous_threshold=_env_float("RAG_CRAG_AMBIGUOUS_THRESHOLD", 0.20),
+            subquery_coverage_threshold=_env_float("RAG_SUBQUERY_COVERAGE_THRESHOLD", 0.20),
             attribution_support_threshold=_env_float("RAG_ATTRIBUTION_SUPPORT_THRESHOLD", 0.35),
             attribution_high_threshold=_env_float("RAG_ATTRIBUTION_HIGH_THRESHOLD", 0.60),
             drop_unsupported_sentences=_env_bool("RAG_DROP_UNSUPPORTED", True),

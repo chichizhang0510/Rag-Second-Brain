@@ -39,7 +39,7 @@ _LEADING_CONNECTOR_RE = re.compile(
 
 # Mid-word / truncated fragment starters (e.g., "个 4 位二进制...", "的链表", leading lowercase after truncation)
 _MID_WORD_ZH_STARTER_RE = re.compile(
-    r"^(?:个|的|了|和|与|或|是|在|着|过|把|被|将|而|且|并|地|得|们|中|上|下|里|外|内|后|前)\s*"
+    r"^(?:个|的|了|着|过|地|得|们)\s*"
 )
 _DANGLING_END_RE = re.compile(
     r"\b(?:by|of|with|to|in|for|from|at|on|and|or|the|a|an|that|which|as|into|about|is|are|was|were|be|have|has|using|via)\s*[.!?]?\s*$",
