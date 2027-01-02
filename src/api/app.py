@@ -28,6 +28,7 @@ from src.llm_client.local_extractive import (
     HIGH_EVIDENCE_THRESHOLD,
     LocalExtractiveLLM,
 )
+from src.retrieve.followup import resolve_followup_query
 from src.retrieve.pipeline import retrieve_from_index
 from src.retrieve.types import RetrievalConfig, RetrievalFilter
 
@@ -64,30 +65,94 @@ def _is_sample_corpus(kb_dir: Path, doc_paths: set[str]) -> bool:
     return kb_dir.name == "sample_corpus" and bool(doc_paths & _SAMPLE_CORPUS_FILES)
 
 
-def _generate_corpus_suggestions(index: ChunkIndex, *, limit: int = 3) -> list[dict[str, str]]:
-    """Derive clean sample questions from the user's own indexed headings."""
+_DATE_OR_NUM_HEADING_RE = __import__("re").compile(
+    r"^(?:\d{2,4}[./-]\d{1,2}(?:[./-]\d{1,2})?|\d+(?:\.\d+)*\.?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{2,4})$",
+    __import__("re").IGNORECASE,
+)
+_GENERIC_HEADINGS = frozenset({
+    "overview", "summary", "introduction", "intro", "notes", "note", "example",
+    "examples", "todo", "review", "index", "readme", "misc", "general",
+    "practice", "homework", "budget", "details", "background", "conclusion",
+    "references", "appendix", "table of contents", "contents", "preamble",
+    "概述", "简介", "总结", "目录", "备注", "示例", "例子", "参考",
+})
+
+
+def _clean_heading_for_chip(raw_heading: str) -> str:
+    s = raw_heading.strip().strip("*_#` ").strip()
+    s = __import__("re").sub(r"^\d{2,4}[./-]\d{1,2}(?:[./-]\d{1,2})?\s+", "", s).strip()
+    s = __import__("re").sub(r"\s*\(part\s+\d+/\d+\)$", "", s, flags=__import__("re").IGNORECASE).strip()
+    s = s.rstrip("?？:：").strip()
+    return s
+
+
+def _is_good_chip_heading(heading: str) -> bool:
+    if not heading or heading.startswith("<") or heading.endswith(">"):
+        return False
+    low = heading.lower()
+    if low in _GENERIC_HEADINGS or _DATE_OR_NUM_HEADING_RE.match(low):
+        return False
+    if low.startswith(("page ", "part ", "section ", "chapter ")):
+        return False
+    if len(heading) < 4 or len(heading) > 46:
+        return False
+    if not _has_cjk(heading) and len(heading.split()) == 1 and len(heading) < 6 and not heading.isupper():
+        return False
+    return True
+
+
+def _generate_verified_corpus_suggestions(
+    index: ChunkIndex,
+    embedding_provider: EmbeddingProvider,
+    settings: RagSettings,
+    *,
+    limit: int = 3,
+) -> list[dict[str, str]]:
+    """Derive sample questions from meaningful headings and verify each yields a grounded answer."""
+    if len(index) == 0:
+        return []
     seen: set[str] = set()
-    suggestions: list[dict[str, str]] = []
+    candidates: list[tuple[str, str]] = []
     for chunk in index.chunks:
-        heading = (chunk.heading or "").strip()
-        if not heading or heading == "<no heading>":
+        if len(chunk.text.strip()) < 80:
+            continue
+        heading = _clean_heading_for_chip(chunk.heading or "")
+        if not _is_good_chip_heading(heading):
             continue
         low = heading.lower()
-        if low.startswith("page ") or low.startswith("part ") or len(heading) < 3 or len(heading) > 48:
-            continue
         if low in seen:
             continue
         seen.add(low)
         if _has_cjk(heading):
-            q = f"笔记中关于「{heading}」的关键内容是什么？"
+            q = f"{heading}的核心原理或内容是什么？"
             lbl = heading if len(heading) <= 20 else heading[:19] + "…"
         else:
-            q = f"What do my notes say about {heading}?"
+            q = f"Explain {heading}"
             lbl = heading if len(heading) <= 28 else heading[:27] + "…"
-        suggestions.append({"label": lbl, "query": q})
-        if len(suggestions) >= limit:
+        candidates.append((lbl, q))
+        if len(candidates) >= limit * 3:
             break
-    return suggestions
+
+    verified: list[dict[str, str]] = []
+    llm = LocalExtractiveLLM(embedding_provider=embedding_provider)
+    for lbl, q in candidates:
+        hits = retrieve_from_index(
+            q,
+            index,
+            RetrievalConfig(top_k=5, mode="hybrid"),
+            embedding_provider=embedding_provider,
+        )
+        if not hits:
+            continue
+        lang = "zh" if _has_cjk(q) else "en"
+        messages, cits = build_augmented(hits, q, AugmentOptions(language=lang))
+        ans = llm.generate(messages)
+        ver = verify_citations(ans, num_sources=len(cits))
+        if not ver.is_abstention and ver.valid_indices:
+            verified.append({"label": lbl, "query": q})
+            if len(verified) >= limit:
+                break
+    return verified
 
 
 def _label_from_calibrated_score(prob: float, *, abstained: bool, is_cited: bool) -> str:
@@ -170,6 +235,7 @@ class QueryRequest(BaseModel):
     file_types: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     heading_contains: str | None = None
+    history: list[dict[str, str]] = Field(default_factory=list)
 
     @field_validator("question")
     @classmethod
@@ -215,6 +281,7 @@ class CitationOut(BaseModel):
 
 class QueryResponse(BaseModel):
     question: str
+    resolved_question: str | None = None
     answer: str
     llm_backend: str
     mode: str
@@ -274,6 +341,8 @@ class AppState:
         self.embedding_model_id = embedding_model_id
         self.settings = settings
         self.index: ChunkIndex = ChunkIndex(chunks=[])
+        self._suggestions_cache_key: tuple[str, int, str] | None = None
+        self._suggestions_cache: list[dict[str, str]] = []
         self._ensure_loaded()
 
     def _ensure_loaded(self) -> None:
@@ -409,7 +478,18 @@ def create_app(
                 empty_reason = f"Index is empty: no supported files ({exts}) found in {state.kb_dir.name}."
         doc_rel_paths = {d.rel_path for d in docs}
         is_sample = _is_sample_corpus(state.kb_dir, doc_rel_paths)
-        sample_questions = _SAMPLE_CORPUS_QUESTIONS if is_sample else _generate_corpus_suggestions(state.index)
+        if is_sample:
+            sample_questions = _SAMPLE_CORPUS_QUESTIONS
+        else:
+            cache_key = (str(state.kb_dir), len(state.index), meta.get("updated_at", ""))
+            if state._suggestions_cache_key != cache_key:
+                state._suggestions_cache = _generate_verified_corpus_suggestions(
+                    state.index,
+                    state.embedding_provider,
+                    state.settings,
+                )
+                state._suggestions_cache_key = cache_key
+            sample_questions = state._suggestions_cache
         return {
             "kb_dir": str(state.kb_dir),
             "kb_name": state.kb_dir.name,
@@ -537,10 +617,18 @@ def create_app(
                 citations=[],
             )
 
+        history_pairs = [
+            (str(h.get("question", "")), str(h.get("answer", "")))
+            for h in req.history[-4:]
+            if h.get("question")
+        ]
+        effective_q = resolve_followup_query(req.question, history_pairs)
+        resolved_q = effective_q if effective_q != req.question else None
+
         t_ret0 = time.perf_counter()
         try:
             hits = retrieve_from_index(
-                req.query or req.question,
+                req.query or effective_q,
                 state.index,
                 rcfg,
                 embedding_provider=state.embedding_provider,
@@ -551,7 +639,7 @@ def create_app(
 
         messages, citations = build_augmented(
             hits,
-            req.question,
+            effective_q,
             AugmentOptions(language=lang),
         )
 
@@ -641,6 +729,7 @@ def create_app(
 
         return QueryResponse(
             question=req.question,
+            resolved_question=resolved_q,
             answer=answer,
             llm_backend=backend_name,
             mode=req.mode,
