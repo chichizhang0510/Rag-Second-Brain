@@ -474,7 +474,7 @@
       border-bottom: 1px solid var(--border);
       gap: 12px;
     }
-    .modal-header h2 { margin: 0; font-size: 1rem; word-break: break-all; }
+    .modal-header h2 { margin: 0; font-size: 1rem; word-break: normal; overflow-wrap: anywhere; hyphens: none; }
     .modal-body {
       padding: 16px 18px;
       overflow-y: auto;
@@ -502,6 +502,25 @@
     }
     table.bench th:first-child, table.bench td:first-child { text-align: left; }
     table.bench th { color: var(--muted); font-weight: 600; }
+    .bench-table-wrap { overflow-x: auto; }
+    .bench-cards { display: none; gap: 10px; flex-direction: column; }
+    .bench-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .bench-card-title { font-weight: 600; font-size: 0.86rem; margin-bottom: 8px; color: var(--text); }
+    .bench-card-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px 8px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+    }
+    .bench-kv { display: flex; flex-direction: column; gap: 2px; }
+    .bench-k { color: var(--muted); font-size: 0.72rem; }
+    .bench-v { color: var(--text); font-weight: 600; }
 
     .pill.conn-ok { border-color: rgba(52, 211, 153, 0.45); color: #6ee7b7; }
     .pill.conn-offline { border-color: rgba(248, 113, 113, 0.65); background: rgba(127, 29, 29, 0.35); color: #fecaca; }
@@ -535,6 +554,8 @@
       .controls input[type="checkbox"] { width: 24px; height: 24px; }
       .mobile-jump-row.visible { display: flex; }
       .mobile-back-btn { display: inline-flex; align-items: center; }
+      .bench-table-wrap { display: none; }
+      .bench-cards { display: flex; }
     }
   </style>
 </head>
@@ -1072,12 +1093,26 @@
         const customNotice = !currentIsSampleCorpus
           ? '<div class="modal-note"><strong>Custom folder loaded (' + escapeHtml(currentKbName) + '):</strong> These precomputed numbers measure the built-in 8-document <code>sample_corpus</code>, not your current folder. To benchmark your own corpus, run <code>rag eval --kb-dir &lt;path&gt; --dataset &lt;cases.json&gt;</code>.</div>'
           : "";
+        const cards = data.results.map((row) =>
+          '<div class="bench-card">' +
+            '<div class="bench-card-title">' + escapeHtml(row.config) + "</div>" +
+            '<div class="bench-card-grid">' +
+              '<div class="bench-kv"><span class="bench-k">R@1</span><span class="bench-v">' + Number(row.recall_at_1).toFixed(3) + "</span></div>" +
+              '<div class="bench-kv"><span class="bench-k">R@5</span><span class="bench-v">' + Number(row.recall_at_5).toFixed(3) + "</span></div>" +
+              '<div class="bench-kv"><span class="bench-k">MRR</span><span class="bench-v">' + Number(row.mrr).toFixed(3) + "</span></div>" +
+              '<div class="bench-kv"><span class="bench-k">Abst</span><span class="bench-v">' + Number(row.abstention_accuracy).toFixed(3) + "</span></div>" +
+              '<div class="bench-kv"><span class="bench-k">X-Ling</span><span class="bench-v">' + (row.cross_lingual_accuracy !== undefined ? Number(row.cross_lingual_accuracy).toFixed(3) : "--") + "</span></div>" +
+              '<div class="bench-kv"><span class="bench-k">p50</span><span class="bench-v">' + Number(row.latency_p50_ms).toFixed(1) + " ms</span></div>" +
+            "</div>" +
+          "</div>"
+        ).join("");
         $("modal-body").innerHTML =
           customNotice +
-          '<p style="color:var(--muted);margin-top:0;">Reference benchmark on the built-in 8-document <code>sample_corpus</code> (38 EN/中文, cross-lingual, and unanswerable cases). See README for the 66-file mixed-corpus evaluation.</p>' +
-          '<div style="overflow-x:auto;"><table class="bench"><thead><tr>' +
+          '<p style="color:var(--muted);margin-top:0;">Reference benchmark on the built-in 8-document <code>sample_corpus</code> (38 EN/中文, cross-lingual, and unanswerable cases). See README for the full natural-question dev/test evaluation over both <code>sample_corpus</code> and <code>knowledge_base</code>.</p>' +
+          '<div class="bench-table-wrap"><table class="bench"><thead><tr>' +
           "<th>Config</th><th>R@1</th><th>R@5</th><th>MRR</th><th>Abst</th><th>X-Ling</th><th>p50</th>" +
-          "</tr></thead><tbody>" + rows + "</tbody></table></div>";
+          "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
+          '<div class="bench-cards">' + cards + "</div>";
       } catch (err) {
         $("modal-body").innerHTML = '<p style="color:var(--red);">Failed to load benchmarks: ' + escapeHtml(humanizeError(err)) + "</p>";
       }
