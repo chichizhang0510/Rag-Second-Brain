@@ -7,7 +7,7 @@ import logging
 import sqlite3
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
@@ -253,7 +253,7 @@ class PersistentIndexStore:
             skipped: list[SkippedFile] = []
             encoding_warnings: list[EncodingWarning] = []
 
-            now_iso = datetime.now(timezone.utc).isoformat()
+            now_iso = datetime.now(UTC).isoformat()
             new_doc_rows: list[tuple[str, str, str, float, str, str, int, str]] = []
             final_chunks: list[tuple[str, Chunk]] = []
             final_vectors: list[NDArray[np.float32] | None] = []

@@ -21,7 +21,7 @@ import threading
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
@@ -429,7 +429,7 @@ class SQLiteHybridIndexStore:
             ("model_id", self._model_id),
             ("embedding_dim", str(self.embedding_provider.dim)),
             ("index_version", version),
-            ("updated_at", datetime.now(timezone.utc).isoformat()),
+            ("updated_at", datetime.now(UTC).isoformat()),
         ]
         conn.executemany(
             "INSERT INTO meta(key, value) VALUES(?, ?) "
@@ -577,7 +577,7 @@ class SQLiteHybridIndexStore:
         for r in records:
             grouped.setdefault(r.rel_path, []).append(r)
 
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         added = 0
         updated = 0
         unchanged = 0
@@ -784,7 +784,7 @@ class SQLiteHybridIndexStore:
 
         disk_hashes = {rel: compute_file_sha256(abs_path) for rel, abs_path in disk_files.items()}
 
-        now_iso = datetime.now(timezone.utc).isoformat()
+        now_iso = datetime.now(UTC).isoformat()
         added = 0
         updated = 0
         unchanged = 0

@@ -8,15 +8,13 @@ import re
 import shlex
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 import pytest
 
 from src.cli.app import build_rag_parser
 from src.cli.parser import build_parser
-
-if sys.version_info >= (3, 11):
-    import tomllib
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -170,3 +168,16 @@ def test_registered_cli_entry_points_are_installed_and_run() -> None:
         )
         assert result.returncode == 0, result.stderr
         assert "usage:" in result.stdout.lower()
+
+
+def test_python_version_requirements_are_consistent() -> None:
+    config = _pyproject()
+    match = re.search(r"Python (\d+)\.(\d+)\+", _quick_start())
+    assert match, "Quick Start must document the minimum Python version"
+    version = f"{match.group(1)}.{match.group(2)}"
+    assert config["project"]["requires-python"] == f">={version}"
+    assert config["tool"]["ruff"]["target-version"] == f"py{match.group(1)}{match.group(2)}"
+    assert config["tool"]["mypy"]["python_version"] == version
+
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert re.findall(r'python-version:\s*"([^"]+)"', workflow) == [version]
