@@ -162,16 +162,26 @@ def _semantic_entity_present(
     passages: list[NormalizedPassage],
     embedding_provider: Any | None,
     *,
-    sim_threshold: float = 0.50,
+    sim_threshold: float = 0.58,
 ) -> bool:
-    """Corpus-agnostic multilingual verification via embedding similarity or cross-script reranker agreement."""
+    """Corpus-agnostic cross-lingual entity verification via multilingual embeddings or cross-encoder."""
     term_cjk = has_cjk(term)
-    # Collect headings and short snippets from top passages
+    # Only apply semantic fallback for cross-script pairs (CJK constraint vs Latin passage or vice versa).
+    # Same-script missing explicit entities (e.g. an English acronym absent from English notes) remain conflicts.
+    cross_script_passages = [p for p in passages[:3] if has_cjk(p.generation_text) != term_cjk]
+    if not cross_script_passages:
+        return False
+
+    # Fast path: cross-script neural reranker already scored the top passage strongly
+    for p in cross_script_passages[:2]:
+        if (p.rerank_score or 0.0) >= 0.72:
+            return True
+
     anchors: list[str] = []
-    for p in passages[:4]:
+    for p in cross_script_passages[:2]:
         if p.heading_path:
             anchors.append(p.heading_path)
-        snippet = p.generation_text[:450].strip()
+        snippet = p.generation_text[:320].strip()
         if snippet:
             anchors.append(snippet)
 
@@ -187,14 +197,6 @@ def _semantic_entity_present(
                         return True
             except Exception:
                 pass
-
-    # Cross-script neural reranker agreement: if query constraint and top passage are in
-    # different scripts (e.g., CJK vs Latin) and the multilingual cross-encoder is strongly confident,
-    # trust the neural cross-encoder rather than failing string match.
-    for p in passages[:2]:
-        p_cjk = has_cjk(p.generation_text)
-        if term_cjk != p_cjk and (p.rerank_score or 0.0) >= 0.72:
-            return True
 
     return False
 
