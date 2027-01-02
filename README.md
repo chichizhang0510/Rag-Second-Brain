@@ -1,121 +1,154 @@
 # Rag-Second-Brain
 
-Local-first bilingual (English & 中文) hybrid RAG over Markdown, PDF, and plain-text notes — zero API keys required.
+Local-first, bilingual (English & 中文) hybrid RAG over Markdown, PDF, and plain-text notes — zero cloud API keys required.
 
-Index your personal notes once with incremental SHA-256 diffing, retrieve candidates with BM25 + multilingual ONNX neural embeddings + Reciprocal Rank Fusion (RRF), and ground answers with local cross-encoder scoring or an optional local Ollama LLM with inline `[1..n]` citations and calibrated abstention.
-
----
-
-## Key Capabilities
-
-- **Multilingual Hybrid Retrieval (EN ↔ 中文)**: Combines BM25 keyword search with multilingual ONNX embeddings and Reciprocal Rank Fusion (RRF), plus local cross-encoder reranking (`BAAI/bge-reranker-v2-m3-int8`, lazy-loaded and shared in memory).
-- **Grounded Answers & Calibrated Abstention**: Supports 100% offline extractive grounding by default (`--llm local`) as well as optional local LLM synthesis via Ollama (`--llm ollama`) or an OpenAI-compatible API (`--llm openai`). Every factual claim is tied to numbered `[1..n]` citations; when evidence is insufficient, the assistant explicitly abstains rather than guessing.
-- **Resilient Ingestion & PDF Extraction**: Incremental SQLite + NumPy index (`index.db` + `vectors.npy`) with SHA-256 content diffing, structure-aware Markdown/PDF parsing, automatic non-UTF-8 encoding detection, and clean reporting of corrupt or unsupported files.
-- **Accessible Web UI with SSE Streaming**:
-  - Progressive SSE streaming via `POST /api/query/stream` (with automatic JSON fallback to `POST /api/query`), active mode badge (`Extractive` / `Local LLM (Ollama)`), and per-sub-query coverage display.
-  - Pipeline-verified natural-language suggestion chips generated in the corpus language and cached per index version (hidden automatically if no grounded chip can be verified).
-  - Client- and server-side query length limit (1,000 characters), adaptive offline health backoff without console spam, focus-trapped Note Viewer and Benchmarks modals, ≥ 44 px mobile touch targets, and 0 axe-core WCAG A/AA violations.
+Index your personal notes once with incremental SHA-256 diffing, parse structure with AST-aware parent-child chunking and PyMuPDF4LLM, retrieve candidates with SQLite FTS5 + USearch HNSW (`BAAI/bge-m3`) + Reciprocal Rank Fusion (RRF), rerank in a single cross-encoder pass (`BAAI/bge-reranker-v2-m3-int8`), and return cited `[1..n]` answers with calibrated abstention and real SSE streaming.
 
 ---
 
-## Quickstart (Zero API Keys)
+## Architecture
 
-Requires Python 3.10+.
+```text
+User Query (+ optional multi-turn history)
+  │
+  ▼
+QueryPlanner (src/query/planner.py)
+  ├─ Input validation (max 1000 chars → HTTP 400)
+  ├─ Coreference resolution for follow-up turns (uses prior heading_path & cited_paths)
+  └─ Sub-query decomposition for multi-part questions
+  │
+  ▼
+SQLiteHybridIndexStore (src/index/hybrid_store.py)
+  ├─ Ingestion: AST parent-child chunking (Markdown/code) + PyMuPDF4LLM (PDF)
+  ├─ Storage: SQLite FTS5 (BM25 + CJK bigrams) + USearch HNSW (BAAI/bge-m3)
+  └─ Concurrency: RLock + SQLite busy_timeout + atomic temp-file vector swap
+  │
+  ▼
+Single-Pass CrossEncoderReranker (src/retrieve/cross_encoder.py)
+  ├─ BAAI/bge-reranker-v2-m3-int8 (ONNX, lazy-loaded singleton)
+  └─ Round-robin sub-query candidate interleaving + parent expansion
+  │
+  ▼
+CRAG Evidence Gate (src/generation/crag.py)
+  ├─ Calibrated abstention when evidence is insufficient (0.0% false-answer rate)
+  └─ Sub-query coverage tracking for multi-part questions
+  │
+  ▼
+AnswerGenerator (src/generation/generator.py)
+  ├─ Default: Bilingual Extractive Grounder (fast, deterministic, offline)
+  └─ Optional: Local Ollama LLM (e.g. qwen3:4b) or OpenAI-compatible endpoint
+  │
+  ▼
+Attribution & Constraint Verifier (src/generation/attribution.py, constraints.py)
+  ├─ Verifies sentence-level grounding & strips any reasoning preamble
+  └─ Streams stage / meta / delta / done events over SSE (/api/query/stream)
+```
+
+---
+
+## Quick Start
+
+### 1. Install dependencies (Python 3.12+)
 
 ```bash
-git clone https://github.com/chichizhang0510/Rag-Second-Brain.git
-cd Rag-Second-Brain
-
-python3 -m venv .venv
-source .venv/bin/activate
+uv sync --extra dev
+# Or with pip:
+python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
-
-# Launch the Web UI (automatically indexes the bundled bilingual sample_corpus)
-rag serve
 ```
 
-Open **http://127.0.0.1:8000** in your browser.
+### 2. Index and query via CLI
 
-> **Models, memory & latency note**: On the first run, `fastembed` caches the multilingual bi-encoder (~240 MB) and the INT8 multilingual cross-encoder (~570 MB). Both load lazily on first use and are shared within the process (~1.5–1.9 GB RSS on CPU once both models are active). One-shot `rag ask` pays model load time on each invocation (~2–4 s cold start); use `rag chat` or `rag serve` to keep models warm in memory (warm CPU p50 ~1–2 s on small corpora, ~3–7 s on dense 600+ chunk corpora).
+```bash
+# Index the bundled sample corpus (or pass --kb /path/to/your/notes)
+rag-brain index --kb sample_corpus
+
+# Ask a single grounded question (extractive mode by default)
+rag-brain ask "What are the key differences between BM25 and dense vector retrieval?" --kb sample_corpus
+
+# Ask using a local Ollama model (requires ollama serve and e.g. ollama pull qwen3:4b)
+OLLAMA_MODEL=qwen3:4b OLLAMA_DISABLE_THINKING=false rag-brain ask "What is RAG?" --kb sample_corpus --llm ollama
+
+# Interactive multi-turn chat
+rag-brain chat --kb sample_corpus
+
+# Inspect index statistics
+rag-brain stats --kb sample_corpus
+```
+
+### 3. Launch Web UI & FastAPI Server
+
+```bash
+rag-brain serve --kb sample_corpus --host 127.0.0.1 --port 8000
+# Open http://127.0.0.1:8000
+```
+
+Key endpoints:
+- `GET /api/health` — liveness & index readiness
+- `GET /api/stats` — indexed document/chunk counts, staleness, embedding model
+- `POST /api/index` — incremental sync (or `force_rebuild: true`)
+- `POST /api/query` — synchronous grounded query with citations & sub-query coverage
+- `POST /api/query/stream` — live Server-Sent Events (`stage`, `meta`, `delta`, `done`)
+- `GET /api/suggestions` — verified starter questions derived from the active index
 
 ---
 
-## CLI Usage
+## Reproducible Benchmarks
 
-All CLI commands default to `sample_corpus/` (if present) and respect `RAG_EMBEDDING_PROVIDER`, `RAG_EMBEDDING_MODEL`, `RAG_RERANK_MODEL`, `OLLAMA_MODEL`, and `RAG_INDEX_DIR`.
+All metrics below are generated by the deterministic strict evaluation harness (`scripts/run_strict_eval.py` and `scripts/run_ollama_subset_bench.py`) against `eval/strict_eval_dataset.json` (128 cases across 3 corpora: `sample_corpus`, `custom_pdf`, and `knowledge_base`; 42 `dev` cases, 86 held-out `test` cases). Tuning was performed exclusively on `dev`; the 86-case `test` split was evaluated once as a held-out measurement.
 
-```bash
-# Incrementally index your own notes folder
-rag index --kb-dir /path/to/your/notes --index-dir .rag_index
+### 1. Default Extractive Pipeline (`bge-m3` + `bge-reranker-v2-m3-int8`, 128 cases)
 
-# Ask a single question (English, Chinese, or cross-lingual)
-rag ask "How does epoll differ from select?"
-rag ask "CAP 定理说了什么？"
+Source: [`eval/strict_eval_results.json`](eval/strict_eval_results.json)
 
-# Start an interactive chat session with follow-up context (:help, :clear, :sync, :stats, :quit)
-rag chat --kb-dir sample_corpus
+| Split / Slice | Cases | Pass Rate | Abstention Acc | False Answer Rate | Source Citation Acc | Fact Coverage | Latency p50 | Latency p95 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Overall (All)** | 128 | **63.3%** (81/128) | 79.7% | **0.0%** | 73.2% | 71.8% | 1.70 s | 6.78 s |
+| **Dev Split** | 42 | **73.8%** (31/42) | 92.9% | **0.0%** | 86.5% | 84.9% | 1.89 s | 12.91 s |
+| **Held-Out Test Split** | 86 | **58.1%** (50/86) | 73.3% | **0.0%** | 66.7% | 64.3% | **1.63 s** | **3.69 s** |
 
-# Inspect raw retrieval hits with metadata filters
-rag search "epoll" --top-k 2
-rag search "OAuth 2.0 PKCE" --mode hybrid --file-type pdf --top-k 3
+- **Zero PDF header leaks** (`0 / 128`) and **zero mid-sentence fragments** (`0 / 128`).
+- **100.0% abstention pass rate** on unanswerable questions (`16 / 16` overall; `11 / 11` on `test`).
+- **Peak RSS**: `1843.8 MB` (`1.80 GB`) with both `BAAI/bge-m3` and `BAAI/bge-reranker-v2-m3-int8` loaded in memory.
+- **Live SSE TTFT** (`/api/query/stream`, extractive): `1.03 s`.
 
-# Inspect index metadata and indexed documents
-rag stats
+#### Breakdown by Corpus (128 cases, Extractive)
 
-# Start the Web UI on your own notes folder (validates --port 1..65535 and detects port conflicts)
-rag serve --kb-dir /path/to/your/notes --port 8000
-```
+| Corpus | Cases | Pass Rate | Abstention Pass | False Answer Rate | Latency p50 | Latency p95 |
+|---|---:|---:|---:|---:|---:|---:|
+| `sample_corpus` | 54 | **79.6%** (43/54) | 100.0% (7/7) | 0.0% | 1.64 s | 3.16 s |
+| `custom_pdf` | 24 | **83.3%** (20/24) | 100.0% (3/3) | 0.0% | 1.57 s | 2.71 s |
+| `knowledge_base` | 50 | **36.0%** (18/50) | 100.0% (6/6) | 0.0% | 2.08 s | 12.91 s |
 
-| Command | Purpose |
-| :--- | :--- |
-| `rag index` | Incrementally ingest `.md`, `.markdown`, `.pdf`, and `.txt` files (skips corrupt files cleanly; detects non-UTF-8 encodings) |
-| `rag ask "<question>"` | One-shot retrieve + grounded answer (loads models per call; use `rag chat` or `rag serve` for warm queries) |
-| `rag chat` | Interactive REPL keeping embedding and reranker models loaded in memory (`:help`, `:clear`, `:sync`, `:stats`, `:quit`) |
-| `rag search "<query>"` | Inspect ranked chunks, channels (`bm25+dense`), paths, and line/page numbers |
-| `rag stats` | Show index metadata, embedding model, and indexed files |
-| `rag eval` | Run the 38-question retrieval benchmark on `sample_corpus` (or a custom `--kb-dir` / `--dataset`) |
-| `rag serve` | Launch the FastAPI backend (REST + SSE streaming) and accessible Web UI |
+#### Breakdown by Category (128 cases, Extractive)
 
----
+| Category | Cases | Pass Rate | Notes vs. Prior Baseline |
+|---|---:|---:|---|
+| `abstention` | 16 | **100.0%** (16/16) | Zero hallucinated answers on out-of-corpus queries |
+| `in_corpus` | 69 | **63.8%** (44/69) | Strong on `sample_corpus` (88.9%) and `custom_pdf` (83.3%) |
+| `multi_part` | 11 | **63.6%** (7/11) | Up from 18.2% baseline via sub-query round-robin interleaving |
+| `cross_lingual` | 19 | **52.6%** (10/19) | EN ↔ 中文 retrieval with `bge-m3` + bilingual alias matching |
+| `followup` | 13 | **30.8%** (4/13) | Improved with `heading_path` & `cited_paths` history carryover |
 
-## Reproducible Evaluation
+> **Comparison vs. Prior Pipeline Baseline**: Overall strict pass rate improved from **57.8%** → **63.3%**; held-out `test` split improved from **54.7%** → **58.1%**; `multi_part` jumped from **18.2%** → **63.6%**; `knowledge_base` improved from **28.0%** → **36.0%**.
 
-### 1. Strict Deterministic End-to-End Evaluation (128 Cases, 3 Corpora)
+### 2. Optional Local LLM Mode (`Ollama qwen3:4b`, 9-case held-out subset)
 
-Published in [`eval/strict_eval_dataset.json`](eval/strict_eval_dataset.json) (using `StrictEvalCase` from `src/contracts.py`) and reproducible via:
+Source: [`eval/strict_eval_ollama_results.json`](eval/strict_eval_ollama_results.json)
 
-```bash
-# Run full 128-case strict eval in local extractive mode
-python scripts/run_strict_eval.py --mode extractive --json-out eval/strict_eval_results.json
+Evaluated on a balanced 9-case held-out `test` subset (3 cases per corpus across `in_corpus`, `cross_lingual`, `multi_part`, and `abstention`) with `OLLAMA_MODEL=qwen3:4b` and `OLLAMA_DISABLE_THINKING=false`:
 
-# Run with local Ollama LLM mode or filter by split / corpus
-python scripts/run_strict_eval.py --mode ollama --split test
-python scripts/run_strict_eval.py --mode extractive --corpus custom_pdf
-```
+| Metric | Value |
+|---|---:|
+| **Overall Pass Rate** | **77.8%** (7/9) |
+| `sample_corpus` / `custom_pdf` / `knowledge_base` | **100.0%** (3/3) / **100.0%** (3/3) / **33.3%** (1/3) |
+| **False Answer Rate** | **0.0%** |
+| **Reasoning Preamble Leaks** | **0** |
+| **Latency p50 / p95** | `44.63 s` / `48.01 s` |
+| **Live SSE TTFT** | `1.12 s` |
+| **Peak RSS** (Python process) | `1509.8 MB` |
 
-**Strict grading rules (no lenient single-keyword pass):**
-- **Required facts (`required_facts`)**: EVERY atomic fact listed for an answerable case must be covered (not just any one keyword).
-- **Expected sources (`expected_sources`)**: At least one actually cited chunk (`cited_indices`) must come from the true source file/section.
-- **Forbidden claims (`forbidden_claims`)**: Any hallucinated or wrong-number claim (e.g. confusing 7-day vs 14-day retention) fails the case immediately.
-- **Multi-turn follow-ups**: Executed turn by turn with conversation history; repeating the previous turn's answer fails the case.
-- **Isolated splits**: 42 `dev` cases and 86 untouched `test` cases across `sample_corpus` (54), `knowledge_base` (50), and a committed multi-page `custom_pdf` fixture (`eval/fixtures/custom_engineering_handbook.pdf`, 24).
-
-**Current extractive-mode baseline** (saved in [`eval/strict_eval_results.json`](eval/strict_eval_results.json)):
-
-| Slice | Cases | Overall Pass | In-Corpus | Cross-Lingual | Follow-Up | Multi-Part | Abstention | False Abstain | False Answer | Source Citation Acc | Fact Coverage |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **All (dev + test)** | 128 | **0.578** | 0.594 | 0.526 | 0.385 | 0.182 | **1.000** | 0.143 | **0.000** | 0.786 | 0.698 |
-| `dev` split | 42 | **0.643** | 0.652 | 0.667 | 0.500 | 0.250 | **1.000** | 0.027 | **0.000** | 0.838 | 0.740 |
-| `test` split (held-out) | 86 | **0.547** | 0.565 | 0.462 | 0.333 | 0.143 | **1.000** | 0.200 | **0.000** | 0.760 | 0.674 |
-| `sample_corpus` | 54 | **0.815** | 0.926 | 0.889 | 0.500 | 0.200 | **1.000** | 0.021 | **0.000** | 0.979 | 0.903 |
-| `custom_pdf` | 24 | **0.667** | 0.833 | 0.333 | 0.333 | 0.333 | **1.000** | 0.191 | **0.000** | 0.810 | 0.763 |
-| `knowledge_base` | 50 | **0.280** | 0.200 | 0.143 | 0.250 | 0.000 | **1.000** | 0.250 | **0.000** | 0.568 | 0.394 |
-
-*Why the strict baseline is much lower than earlier keyword checks*: On dense, formula-heavy mixed EN/ZH course notes (`knowledge_base`) and compound multi-part questions, pure extractive sentence selection struggles to synthesize multiple sections at once. Achieving high accuracy across all three corpora is the exact purpose of the ongoing retrieval, chunking, query-planning, and local Ollama synthesis architecture.
-
-### 2. Retrieval-Only Reference Benchmark (`sample_corpus`, 38 Questions)
-
-Generated directly from [`eval/benchmark_results.json`](eval/benchmark_results.json) via `src/evaluation/benchmark_format.py` (the same canonical formatter used by the Web UI Benchmarks dialog):
+### 3. Retrieval Ablation Suite (`eval/benchmark_results.json`)
 
 | Config | R@1 | R@3 | R@5 | MRR | nDCG@5 | Abstention | Cross-Lingual | p50 Latency |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -125,46 +158,42 @@ Generated directly from [`eval/benchmark_results.json`](eval/benchmark_results.j
 | `hybrid-multilingual` | 0.918 | 0.947 | 0.977 | 0.962 | 0.952 | 1.000 | 1.000 | 551.8 ms |
 | `hybrid-multilingual+rerank` | 0.888 | 0.918 | 0.977 | 0.936 | 0.932 | 1.000 | 1.000 | 1054.9 ms |
 
----
-
-## Optional Local LLM Mode (Ollama)
-
-The default mode (`--llm local`) requires no LLM server and no API key. For generative synthesis grounded strictly in retrieved `[1..n]` citations using a local multilingual model via [Ollama](https://ollama.com):
+### Reproducing the Benchmarks
 
 ```bash
-# Install Ollama from https://ollama.com and pull a local multilingual model
-ollama pull qwen2.5:7b
-export OLLAMA_MODEL=qwen2.5:7b
+# Full 128-case strict evaluation (extractive default)
+python scripts/run_strict_eval.py --mode extractive --split all --embedding-provider bge-m3 --json-out eval/strict_eval_results.json
 
-rag ask "Compare B+ Trees and LSM-Trees for write-heavy workloads" --llm ollama
-# or select "Ollama (Local LLM)" in the Web UI under Search & Model Options
+# Balanced 9-case held-out Ollama qwen3:4b benchmark + SSE TTFT
+OLLAMA_MODEL=qwen3:4b OLLAMA_DISABLE_THINKING=false python scripts/run_ollama_subset_bench.py
 ```
 
-OpenAI-compatible endpoints are also supported via `OPENAI_API_KEY` + `--llm openai`.
+---
+
+## Hardware & Runtime Notes
+
+- Measured on Apple Silicon (MacBook Air M-series, macOS, Python 3.12, ONNX Runtime `CPUExecutionProvider`).
+- On Apple Silicon, leaving ONNX Runtime thread count at its default (`threads=None`) runs ~2× faster than pinning `threads=4`, and `CPUExecutionProvider` is used for `bge-reranker-v2-m3-int8` because `CoreMLExecutionProvider` falls back on int8 attention ops.
+- On Ollama `0.33.2` with `qwen3:4b`, passing `"think": false` causes Ollama to omit `<think>` tags and emit chain-of-thought directly into `message.content`. Setting `OLLAMA_DISABLE_THINKING=false` lets Ollama cleanly separate `message.thinking` from `message.content` (zero preamble leaks), while our attribution verifier also filters any accidental meta-reasoning preamble.
 
 ---
 
-## What It Can't Do (Current Limitations)
+## Known Limitations / What It Can't Do
 
-- **No OCR for scanned image-only PDFs**: Text-selectable PDFs are parsed directly, but scanned PDFs without an embedded text layer are not OCR'd.
-- **Extractive mode cannot synthesize across distant sections**: Without a generative LLM (Ollama/OpenAI), multi-part questions spanning multiple files or requiring prose synthesis from tables/formulas have low coverage (see the 18.2% multi-part baseline above).
-- **CPU latency and memory**: Running the neural bi-encoder + multilingual cross-encoder on CPU uses ~1.5–1.9 GB RSS and takes ~1–7 s per query depending on corpus size.
-- **Single-user local server**: Designed for localhost personal use; there is no built-in multi-tenant authentication or cloud sync.
-- **Query length cap**: Queries are capped at 1,000 characters in the API and Web UI to prevent pathological reranking latency.
+- **Dense math / Chinese study notes (`knowledge_base`)**: Pass rate is **36.0%** primarily due to conservative false abstentions (**40.9%** on `knowledge_base`) when short LaTeX-heavy or symbol-dense notes score below the cross-encoder threshold.
+- **Extractive multi-turn follow-ups**: Follow-up pass rate is **30.8%** in extractive mode; ambiguous pronoun follow-ups across deeply nested notes still perform better with a generative LLM than pure sentence extraction.
+- **Local LLM latency**: Running `qwen3:4b` locally via Ollama averages ~45 s per full answer because of internal thinking tokens. For interactive sub-2-second responses, use the default extractive mode (`p50 1.63 s` on `test`).
+- **Scanned / image-only PDFs**: PDF ingestion uses PyMuPDF4LLM text extraction and does not perform OCR on image-only scans.
+- **Single-node local index**: `SQLiteHybridIndexStore` is designed for local personal knowledge bases (hundreds to low tens of thousands of notes), not distributed multi-tenant search clusters.
 
 ---
 
-## Development & Quality Checks
+## Development & Quality Gates
 
 ```bash
-pytest -q                                                # Unit & integration tests
-ruff check src tests scripts                             # Lint & import hygiene
-mypy src                                                 # Static type checking
-python scripts/run_strict_eval.py --mode extractive      # 128-case strict deterministic eval
+ruff check src tests scripts
+mypy src
+pytest -q
 ```
 
-Earlier design notes are in [ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md).
-
-## Author
-
-Designed and built by Chichi Zhang.
+GitHub Actions CI (`.github/workflows/ci.yml`) runs `ruff`, `mypy`, `pytest`, and a strict eval smoke test on every push and pull request.
