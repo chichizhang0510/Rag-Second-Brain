@@ -53,7 +53,12 @@
       top: 8px;
       background: var(--accent);
       color: #07111f;
-      padding: 8px 14px;
+      padding: 10px 16px;
+      min-height: 44px;
+      min-width: 44px;
+      display: inline-flex;
+      align-items: center;
+      box-sizing: border-box;
       border-radius: 8px;
       font-weight: 600;
       z-index: 1000;
@@ -542,6 +547,43 @@
       font-size: 0.84rem;
     }
 
+
+    .pill.mode-ollama { border-color: rgba(96, 165, 250, 0.55); color: #93c5fd; }
+    .pill.mode-extractive { border-color: rgba(148, 163, 184, 0.45); color: #cbd5e1; }
+    .badge.mode-ollama { border-color: rgba(96, 165, 250, 0.55); color: #93c5fd; background: rgba(30, 58, 138, 0.25); }
+    .badge.mode-extractive { border-color: rgba(148, 163, 184, 0.45); color: #cbd5e1; background: rgba(51, 65, 85, 0.35); }
+    .panel-badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .char-counter {
+      font-size: 0.76rem;
+      color: var(--muted);
+      text-align: right;
+      margin-top: 4px;
+      font-family: var(--mono);
+      display: none;
+    }
+    .char-counter.visible { display: block; }
+    .char-counter.over { color: var(--red); font-weight: 600; }
+    .subquery-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      align-items: center;
+    }
+    .subquery-label { font-size: 0.76rem; color: var(--muted); margin-right: 4px; }
+    .subquery-chip {
+      font-size: 0.76rem;
+      padding: 3px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .subquery-chip.covered { border-color: rgba(52, 211, 153, 0.45); color: #6ee7b7; }
+    .subquery-chip.uncovered { border-color: rgba(251, 191, 36, 0.45); color: #fcd34d; }
+
     @media (max-width: 768px) {
       .shell { padding: 16px 14px 48px; }
       .input-row { flex-direction: column; }
@@ -551,7 +593,37 @@
       .chip { padding: 8px 14px; display: inline-flex; align-items: center; }
       .stats-bar button, .modal-header button, .btn-view-note, #btn-clear-history, #btn-jump-sources, #btn-back-answer { min-height: 44px !important; min-width: 44px; padding: 8px 14px; display: inline-flex; align-items: center; justify-content: center; }
       .advanced-panel summary { display: flex; align-items: center; padding: 8px 0; }
-      .controls input[type="checkbox"] { width: 24px; height: 24px; }
+      .controls label[for="rerank"] { min-height: 44px; display: inline-flex; align-items: center; gap: 10px; }
+      .controls input[type="checkbox"] {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
+        box-sizing: border-box;
+        border: 1.5px solid var(--border);
+        border-radius: 8px;
+        background: var(--surface-2);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        position: relative;
+      }
+      .controls input[type="checkbox"]:checked {
+        background: var(--accent);
+        border-color: var(--accent);
+      }
+      .controls input[type="checkbox"]:checked::after {
+        content: "";
+        width: 10px;
+        height: 16px;
+        border: solid #07111f;
+        border-width: 0 3px 3px 0;
+        transform: rotate(45deg);
+        margin-bottom: 3px;
+      }
       .mobile-jump-row.visible { display: flex; }
       .mobile-back-btn { display: inline-flex; align-items: center; }
       .bench-table-wrap { display: none; }
@@ -569,6 +641,7 @@
       </div>
       <div class="stats-bar" id="stats-bar" aria-label="Knowledge base status">
         <span class="pill conn-ok" id="stat-conn" role="status"><strong>Online</strong></span>
+        <span class="pill mode-extractive" id="stat-mode" title="Active answer generation mode">Mode: <strong>Extractive</strong></span>
         <span class="pill" id="stat-kb" title="Knowledge base directory">KB: <strong>--</strong></span>
         <span class="pill" id="stat-docs">Docs: <strong>--</strong></span>
         <span class="pill" id="stat-chunks">Chunks: <strong>--</strong></span>
@@ -617,6 +690,7 @@
           <button type="button" class="subtle" id="btn-new-topic" style="display:none;" title="Clear follow-up context">New Topic</button>
           <button type="button" class="primary" id="btn-ask">Ask</button>
         </div>
+        <div id="char-counter" class="char-counter" aria-live="polite"></div>
 
         <div class="chips-row" id="sample-chips-row" style="display:none;" aria-label="Sample questions">
           <span class="chips-label">Try:</span>
@@ -665,8 +739,8 @@
             </label>
             <label for="llm-backend">Answerer
               <select id="llm-backend">
-                <option value="auto" selected>Auto (Local default)</option>
-                <option value="local">Local Extractive</option>
+                <option value="auto" selected>Auto (Ollama → Extractive)</option>
+                <option value="local">Extractive (100% local)</option>
                 <option value="ollama">Ollama (Local LLM)</option>
                 <option value="openai">OpenAI API</option>
               </select>
@@ -679,12 +753,16 @@
         <section class="panel" id="answer-panel" aria-label="Answer">
           <div class="panel-head">
             <h2>Answer</h2>
-            <span class="badge" id="grounding-badge">Ready</span>
+            <div class="panel-badges">
+              <span class="badge mode-extractive" id="mode-badge" style="display:none;">Extractive</span>
+              <span class="badge" id="grounding-badge">Ready</span>
+            </div>
           </div>
           <div id="answer-region" aria-live="polite" aria-atomic="false">
             <div class="answer-body muted" id="answer-body">
               Ask a question above or click a sample prompt to search your notes with grounded citations.
             </div>
+            <div class="subquery-row" id="subquery-coverage" style="display:none;" aria-label="Sub-query coverage"></div>
             <div class="answer-meta" id="answer-meta" style="display:none;"></div>
             <div class="mobile-jump-row" id="mobile-jump-row">
               <button type="button" id="btn-jump-sources" class="subtle">Jump to Sources</button>
@@ -887,6 +965,7 @@
         $("stat-kb").title = data.kb_dir || "";
         $("stat-docs").innerHTML = "Docs: <strong>" + data.total_documents + "</strong>";
         $("stat-chunks").innerHTML = "Chunks: <strong>" + data.total_chunks + "</strong>";
+        updateHeaderModeBadge(data.answer_mode || "extractive", data.ollama_model || "");
 
         renderSampleChips(data.sample_questions || []);
 
@@ -1118,10 +1197,130 @@
       }
     }
 
+    const MAX_QUERY_CHARS = 1000;
+    let serverDefaultMode = "extractive";
+    let serverOllamaModel = "";
+
+    function updateHeaderModeBadge(mode, ollamaModel) {
+      serverDefaultMode = mode || "extractive";
+      serverOllamaModel = ollamaModel || "";
+      const selected = $("llm-backend").value;
+      const effective = selected === "auto" ? serverDefaultMode : (selected === "local" ? "extractive" : selected);
+      const pill = $("stat-mode");
+      if (!pill) return;
+      if (effective === "ollama") {
+        pill.className = "pill mode-ollama";
+        pill.innerHTML = "Mode: <strong>Ollama" + (serverOllamaModel ? " (" + escapeHtml(serverOllamaModel) + ")" : "") + "</strong>";
+      } else if (effective === "openai") {
+        pill.className = "pill mode-ollama";
+        pill.innerHTML = "Mode: <strong>OpenAI</strong>";
+      } else {
+        pill.className = "pill mode-extractive";
+        pill.innerHTML = "Mode: <strong>Extractive</strong>";
+      }
+    }
+
+    function updateCharCounter() {
+      const val = $("question").value;
+      const el = $("char-counter");
+      if (!el) return;
+      if (val.length > 750) {
+        el.textContent = val.length + " / " + MAX_QUERY_CHARS + " characters";
+        el.classList.add("visible");
+        el.classList.toggle("over", val.length > MAX_QUERY_CHARS);
+      } else {
+        el.classList.remove("visible", "over");
+      }
+    }
+
+    function renderSubQueryCoverage(coverage) {
+      const row = $("subquery-coverage");
+      if (!row) return;
+      const entries = coverage ? Object.entries(coverage) : [];
+      if (entries.length <= 1) {
+        row.style.display = "none";
+        row.innerHTML = "";
+        return;
+      }
+      row.innerHTML =
+        '<span class="subquery-label">Sub-queries:</span>' +
+        entries.map(([sq, ok]) =>
+          '<span class="subquery-chip ' + (ok ? "covered" : "uncovered") + '">' +
+          (ok ? "✓ " : "○ ") + escapeHtml(sq) + "</span>"
+        ).join("");
+      row.style.display = "flex";
+    }
+
+    async function fetchQueryWithStream(payload, onDelta) {
+      try {
+        const r = await fetch("/api/query/stream", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
+          body: JSON.stringify(payload),
+        });
+        if (!r.ok) {
+          throw new Error(await parseErrorDetail(r));
+        }
+        const ct = r.headers.get("content-type") || "";
+        if (!ct.includes("text/event-stream") || !r.body) {
+          return await r.json();
+        }
+        const reader = r.body.getReader();
+        const decoder = new TextDecoder("utf-8");
+        let buf = "";
+        let finalData = null;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const frames = buf.split("\n\n");
+          buf = frames.pop() || "";
+          for (const frame of frames) {
+            let ev = "message";
+            let dataStr = "";
+            for (const line of frame.split("\n")) {
+              if (line.startsWith("event:")) ev = line.slice(6).trim();
+              else if (line.startsWith("data:")) dataStr += line.slice(5).trim();
+            }
+            if (!dataStr) continue;
+            const parsed = JSON.parse(dataStr);
+            if (ev === "delta" && parsed.text) {
+              onDelta(parsed.text);
+            } else if (ev === "done") {
+              finalData = parsed;
+            } else if (ev === "error") {
+              throw new Error(parsed.detail || "Query stream failed.");
+            }
+          }
+        }
+        if (finalData) return finalData;
+      } catch (err) {
+        if (err && /failed to fetch|networkerror|load failed|fetch failed|err_connection/i.test(String(err.message || err))) {
+          throw err;
+        }
+        // Fallback to standard JSON endpoint if SSE endpoint not supported
+        const r2 = await fetch("/api/query", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!r2.ok) throw new Error(await parseErrorDetail(r2));
+        return await r2.json();
+      }
+      throw new Error("Empty response from server.");
+    }
+
     async function runQuery() {
       const q = $("question").value.trim();
       if (!q) {
         showError("Please enter a question to search your notes.");
+        $("question").focus();
+        return;
+      }
+      if (q.length > MAX_QUERY_CHARS) {
+        showError(
+          "Question is too long (" + q.length + " characters). Please shorten it to under " + MAX_QUERY_CHARS + " characters."
+        );
         $("question").focus();
         return;
       }
@@ -1164,15 +1363,12 @@
       };
 
       try {
-        const r = await fetch("/api/query", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+        let streamedText = "";
+        const data = await fetchQueryWithStream(payload, (delta) => {
+          streamedText += delta;
+          answerBody.className = "answer-body";
+          answerBody.textContent = streamedText;
         });
-        if (!r.ok) {
-          throw new Error(await parseErrorDetail(r));
-        }
-        const data = await r.json();
         saveHistory(q);
         if (!data.abstained) {
           conversationHistory.push({ question: data.resolved_question || q, answer: data.answer });
@@ -1201,6 +1397,19 @@
         }
 
         setServerOnline(true);
+        const mBadge = $("mode-badge");
+        if (mBadge) {
+          const used = data.mode_used || (data.llm_backend === "ollama" ? "ollama" : "extractive");
+          mBadge.style.display = "inline-flex";
+          if (used === "ollama") {
+            mBadge.className = "badge mode-ollama";
+            mBadge.textContent = "Local LLM (Ollama)";
+          } else {
+            mBadge.className = "badge mode-extractive";
+            mBadge.textContent = "Extractive";
+          }
+        }
+        renderSubQueryCoverage(data.sub_query_coverage);
         answerMeta.style.display = "flex";
         answerMeta.innerHTML =
           "<span>Backend: " + escapeHtml(data.llm_backend) + "</span>" +
@@ -1315,12 +1524,53 @@
       }
     });
 
-    window.addEventListener("focus", () => loadStats({ silent: true }));
-    setInterval(() => {
-      if (document.visibilityState === "visible" && !isQuerying) {
-        loadStats({ silent: true });
+    $("question").addEventListener("input", updateCharCounter);
+    $("llm-backend").addEventListener("change", () => updateHeaderModeBadge(serverDefaultMode, serverOllamaModel));
+
+    let healthTimer = null;
+    let offlineProbes = 0;
+    const ONLINE_POLL_MS = 30000;
+    const OFFLINE_BACKOFF_MS = [15000, 30000];
+
+    function scheduleHealthProbe() {
+      if (healthTimer) clearTimeout(healthTimer);
+      if (!serverOnline && offlineProbes >= OFFLINE_BACKOFF_MS.length) {
+        return; // Pause automatic polling while offline to avoid console spam
       }
-    }, 5000);
+      const delay = serverOnline ? ONLINE_POLL_MS : OFFLINE_BACKOFF_MS[offlineProbes];
+      healthTimer = setTimeout(async () => {
+        if (document.visibilityState !== "visible" || isQuerying) {
+          scheduleHealthProbe();
+          return;
+        }
+        try {
+          const r = await fetch("/api/health");
+          if (!r.ok) throw new Error("Health check failed");
+          const hData = await r.json();
+          const wasOffline = !serverOnline;
+          offlineProbes = 0;
+          setServerOnline(true);
+          updateHeaderModeBadge(hData.answer_mode || "extractive", hData.ollama_model || "");
+          if (wasOffline) {
+            hideError();
+            loadStats({ silent: true });
+          }
+        } catch (_) {
+          setServerOnline(false);
+          offlineProbes += 1;
+        }
+        scheduleHealthProbe();
+      }, delay);
+    }
+
+    window.addEventListener("focus", () => {
+      if (serverOnline) loadStats({ silent: true });
+    });
+    window.addEventListener("online", () => {
+      offlineProbes = 0;
+      loadStats({ silent: true }).finally(scheduleHealthProbe);
+    });
+    scheduleHealthProbe();
 
     renderHistory();
     loadStats().then(() => {
