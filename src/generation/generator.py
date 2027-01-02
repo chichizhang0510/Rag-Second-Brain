@@ -133,7 +133,7 @@ class AnswerGenerator:
         # 1. Constraint conflict check (numeric/unit mismatches & missing explicit entities)
         t_cc = time.perf_counter()
         if self.config.enable_constraint_check:
-            constraint_result = self.constraint_checker.check(plan, normalized)
+            constraint_result = self.constraint_checker.check(plan, normalized, embedding_provider=self.embedding_provider)
         else:
             constraint_result = None
         latency_ms["constraint_check"] = round((time.perf_counter() - t_cc) * 1000.0, 2)

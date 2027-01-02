@@ -86,9 +86,15 @@ def _strip_md(text: str) -> str:
     return _WS_NORM_RE.sub(" ", _MD_STRIP_RE.sub(" ", text)).strip().lower().rstrip(".!?。！？")
 
 
+_CL_FRAME_RE = re.compile(
+    r"^(?:根据英文笔记中的相关内容：|Based on your Chinese notes:\s*)",
+    re.IGNORECASE,
+)
+
+
 def _verbatim_or_containment_score(sentence: str, passage: str) -> float:
     """Fast (<0.1ms) verbatim & content-term containment check between a sentence and its cited passage."""
-    s_clean = _strip_md(sentence)
+    s_clean = _strip_md(_CL_FRAME_RE.sub("", sentence))
     if len(s_clean) < 8:
         return 0.0
     p_clean = _strip_md(passage)

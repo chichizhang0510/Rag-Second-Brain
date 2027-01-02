@@ -270,6 +270,14 @@ class EnhancedExtractiveGenerator:
         if not chosen_parts:
             return abstain_message(plan.detected_lang)
 
+        # Cross-lingual extractive framing: when all selected evidence is in another language,
+        # frame the opening in the question's language while preserving verbatim cited evidence.
+        evidence_body = " ".join(chosen_parts)
+        if plan.detected_lang == "zh" and not has_cjk(evidence_body):
+            chosen_parts[0] = f"根据英文笔记中的相关内容：{chosen_parts[0]}"
+        elif plan.detected_lang == "en" and has_cjk(evidence_body) and all(has_cjk(p) for p in chosen_parts):
+            chosen_parts[0] = f"Based on your Chinese notes: {chosen_parts[0]}"
+
         if crag_decision.uncovered_sub_queries:
             note = _format_uncovered_note(crag_decision.uncovered_sub_queries, plan.detected_lang)
             if note:

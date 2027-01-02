@@ -1,13 +1,19 @@
-"""Constraint conflict detection (numeric/unit mismatches and missing entities)."""
+"""Constraint conflict detection (numeric/unit mismatches and missing entities).
+
+Uses corpus-agnostic punctuation normalization plus multilingual embedding similarity
+(when an embedding provider is available) instead of hard-coded term alias tables.
+"""
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from src.contracts import QueryPlan
 from src.generation.protocols import NormalizedPassage
+from src.generation.text_utils import has_cjk
 
 # Numeric + unit patterns (EN & ZH)
 _EN_NUM_UNIT_RE = re.compile(
@@ -42,65 +48,6 @@ _UNIT_CANONICAL: dict[str, str] = {
     "time": "times", "times": "times", "x": "times", "倍": "times", "次": "times",
 }
 
-# Bilingual technical aliases for entity-presence verification
-_BILINGUAL_ALIASES: tuple[tuple[str, ...], ...] = (
-    ("master theorem", "主定理"),
-    ("karatsuba", "卡拉楚巴"),
-    ("hashmap", "hash map", "哈希表", "散列表"),
-    ("load factor", "装载因子", "负载因子"),
-    ("red-black tree", "red black tree", "红黑树"),
-    ("avl tree", "avl", "平衡二叉树"),
-    ("floyd-warshall", "floyd warshall", "弗洛伊德"),
-    ("modular inverse", "模逆元", "乘法逆元"),
-    ("conjunctive normal form", "cnf", "合取范式"),
-    ("two's complement", "twos complement", "补码", "二补码", "二进制补码"),
-    ("longest common subsequence", "lcs", "最长公共子序列"),
-    ("breadth-first search", "bfs", "广度优先"),
-    ("depth-first search", "dfs", "深度优先"),
-    ("radix sort", "基数排序"),
-    ("counting sort", "计数排序"),
-    ("selection sort", "选择排序"),
-    ("insertion sort", "插入排序"),
-    ("merge sort", "mergesort", "归并排序"),
-    ("quick sort", "quicksort", "快速排序"),
-    ("heap sort", "heapsort", "堆排序"),
-    ("bucket sort", "桶排序"),
-    ("bubble sort", "冒泡排序"),
-    ("kv-cache", "kv cache", "键值缓存"),
-    ("flashattention", "flash attention"),
-    ("kruskal", "克鲁斯卡尔"),
-    ("prim", "普里姆"),
-    ("consistent hashing", "一致性哈希"),
-    ("virtual node", "虚拟节点"),
-    ("spinlock", "自旋锁"),
-    ("mutex", "互斥锁"),
-    ("b+ tree", "b+tree", "b+树", "b+ 树"),
-    ("lsm-tree", "lsm tree", "lsm树", "lsm 树"),
-    ("mvcc", "多版本并发控制"),
-    ("jwt", "json web token"),
-    ("pkce", "proof key for code exchange"),
-    ("raft", "appendentries", "日志复制"),
-    ("jr pass", "日本铁路通票"),
-    ("pi-hole", "pihole"),
-    ("idempotency", "幂等"),
-    ("token bucket", "令牌桶"),
-    ("sliding window", "滑动窗口"),
-    ("deadlock", "死锁"),
-    ("epoll",),
-    ("http/2", "http2"),
-    ("http/3", "http3"),
-)
-
-
-@dataclass(frozen=True, slots=True)
-class ConstraintConflict:
-    """One detected mismatch between a query constraint and the retrieved evidence."""
-
-    asked: str
-    found: str
-    kind: Literal["numeric_mismatch", "entity_missing"]
-
-
 _COMPARISON_QUERY_RE = re.compile(
     r"(?:\b(?:vs\.?|versus|compare|comparison|contrast|difference|differences|compared\s+to|rather\s+than)\b|"
     r"对比|比较|区别|异同|相较于|相比|优缺点)",
@@ -110,6 +57,15 @@ _COMPARISON_QUERY_RE = re.compile(
 
 def _is_comparison_query(query: str) -> bool:
     return bool(_COMPARISON_QUERY_RE.search(query))
+
+
+@dataclass(frozen=True, slots=True)
+class ConstraintConflict:
+    """One detected mismatch between a query constraint and the retrieved evidence."""
+
+    asked: str
+    found: str
+    kind: Literal["numeric_mismatch", "entity_missing"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,21 +86,21 @@ class ConstraintCheckResult:
                 return f"笔记中未找到关于“{c.asked}”的信息（笔记中仅提到“{c.found}”），因此无法直接回答该问题。"
             return (
                 f"Your notes do not contain information for {c.asked} "
-                f"(they only mention {c.found}), so I cannot answer that directly."
+                f"(they only mention {c.found}), so this question cannot be answered directly."
             )
-        missing = [c for c in self.conflicts if c.kind == "entity_missing"]
+        missing = [c.asked for c in self.conflicts if c.kind == "entity_missing"]
         if missing:
-            asked_str = ", ".join(c.asked for c in missing[:3])
+            joined = ", ".join(missing)
             if lang == "zh":
-                return f"知识库中未找到与“{asked_str}”直接匹配的依据，无法可靠回答该问题。"
-            return f"Your notes do not contain direct evidence about {asked_str} to answer this question reliably."
+                return f"笔记中未找到关于 {joined} 的直接内容，因此无法可靠回答该问题。"
+            return f"Your notes do not contain direct evidence about {joined} to answer this question reliably."
         if lang == "zh":
             return "知识库中未找到足够依据回答该问题。"
         return "I could not find enough evidence in your notes to answer this question."
 
 
 def _extract_num_units(text: str) -> list[tuple[str, str, str]]:
-    """Return list of (canonical_unit, number_str, original_surface) from text."""
+    """Return list of (canonical_unit, numeric_value, raw_surface) from text."""
     found: list[tuple[str, str, str]] = []
     for m in _EN_NUM_UNIT_RE.finditer(text):
         num = m.group(1)
@@ -167,27 +123,79 @@ def _normalize_surface(s: str) -> str:
     return re.sub(r"[\s\-_]+", " ", s.lower()).strip()
 
 
-def _expand_aliases(term: str) -> tuple[str, ...]:
+def _compact_surface(s: str) -> str:
+    """Fold whitespace, hyphens, slashes, and apostrophes for punctuation-agnostic matching."""
+    return re.sub(r"[\s\-_/'’]+", "", s.lower()).strip()
+
+
+def _term_present_surface(term: str, haystack_norm: str, haystack_compact: str) -> bool:
     norm = _normalize_surface(term)
-    out = [norm]
-    for group in _BILINGUAL_ALIASES:
-        norm_group = [_normalize_surface(g) for g in group]
-        if any(norm == g or (len(g) >= 3 and g in norm) for g in norm_group):
-            for g in norm_group:
-                if g not in out:
-                    out.append(g)
-    return tuple(out)
-
-
-def _term_present_in_text(term: str, haystack_norm: str) -> bool:
-    for alias in _expand_aliases(term):
-        if alias and alias in haystack_norm:
-            return True
-    # Also check token-level presence for multi-word constraints (e.g., "Java HashMap")
-    tokens = [t for t in _normalize_surface(term).split() if len(t) >= 3]
+    if norm and norm in haystack_norm:
+        return True
+    comp = _compact_surface(term)
+    if len(comp) >= 2 and comp in haystack_compact:
+        return True
+    tokens = [t for t in norm.split() if len(t) >= 3]
     if len(tokens) >= 2:
-        if all(any(a in haystack_norm for a in _expand_aliases(tok)) for tok in tokens):
+        if all((tok in haystack_norm or _compact_surface(tok) in haystack_compact) for tok in tokens):
             return True
+    return False
+
+
+def _cosine(a: Any, b: Any) -> float:
+    dot = 0.0
+    na = 0.0
+    nb = 0.0
+    for x, y in zip(a, b, strict=False):
+        fx = float(x)
+        fy = float(y)
+        dot += fx * fy
+        na += fx * fx
+        nb += fy * fy
+    if na <= 0.0 or nb <= 0.0:
+        return 0.0
+    return max(0.0, min(1.0, dot / (math.sqrt(na) * math.sqrt(nb))))
+
+
+def _semantic_entity_present(
+    term: str,
+    passages: list[NormalizedPassage],
+    embedding_provider: Any | None,
+    *,
+    sim_threshold: float = 0.50,
+) -> bool:
+    """Corpus-agnostic multilingual verification via embedding similarity or cross-script reranker agreement."""
+    term_cjk = has_cjk(term)
+    # Collect headings and short snippets from top passages
+    anchors: list[str] = []
+    for p in passages[:4]:
+        if p.heading_path:
+            anchors.append(p.heading_path)
+        snippet = p.generation_text[:450].strip()
+        if snippet:
+            anchors.append(snippet)
+
+    if embedding_provider is not None and anchors:
+        embed_fn = getattr(embedding_provider, "embed", None)
+        if callable(embed_fn):
+            try:
+                vecs = embed_fn([term, *anchors])
+                if len(vecs) == len(anchors) + 1:
+                    t_vec = vecs[0]
+                    best_sim = max(_cosine(t_vec, av) for av in vecs[1:])
+                    if best_sim >= sim_threshold:
+                        return True
+            except Exception:
+                pass
+
+    # Cross-script neural reranker agreement: if query constraint and top passage are in
+    # different scripts (e.g., CJK vs Latin) and the multilingual cross-encoder is strongly confident,
+    # trust the neural cross-encoder rather than failing string match.
+    for p in passages[:2]:
+        p_cjk = has_cjk(p.generation_text)
+        if term_cjk != p_cjk and (p.rerank_score or 0.0) >= 0.72:
+            return True
+
     return False
 
 
@@ -198,6 +206,8 @@ class ConstraintConflictChecker:
         self,
         plan: QueryPlan,
         passages: list[NormalizedPassage],
+        *,
+        embedding_provider: Any | None = None,
     ) -> ConstraintCheckResult:
         if not passages:
             return ConstraintCheckResult(
@@ -210,30 +220,26 @@ class ConstraintConflictChecker:
             f"{p.heading_path} {p.generation_text}" for p in passages
         )
         combined_norm = _normalize_surface(combined_evidence)
+        combined_compact = _compact_surface(combined_evidence)
         ev_num_units = _extract_num_units(combined_evidence)
 
-        # Group evidence numbers by canonical unit
         ev_by_unit: dict[str, list[tuple[str, str]]] = {}
         for unit, num, surface in ev_num_units:
             ev_by_unit.setdefault(unit, []).append((num, surface))
 
         conflicts: list[ConstraintConflict] = []
         seen_conflicts: set[tuple[str, str]] = set()
+        soft_notes: list[str] = []
 
-        # 1. Numeric/unit conflict check on resolved_query + plan.constraints
-        # Comparison-aware: when a comparison asks about multiple values for the same unit/protocol
-        # (e.g., "TLS 1.3 vs TLS 1.2") and at least one asked value IS in evidence while another is absent,
-        # emit a soft disclosure note instead of hard-killing the whole answer.
+        # 1. Comparison-aware numeric/unit conflict check
         is_comparison = _is_comparison_query(plan.resolved_query) or _is_comparison_query(plan.original_query)
         asked_by_unit: dict[str, list[tuple[str, str]]] = {}
-        query_sources = [plan.resolved_query, *plan.constraints]
-        for src in query_sources:
+        for src in [plan.resolved_query, *plan.constraints]:
             for unit, asked_num, asked_surface in _extract_num_units(src):
                 bucket = asked_by_unit.setdefault(unit, [])
                 if all(n != asked_num for n, _ in bucket):
                     bucket.append((asked_num, asked_surface))
 
-        soft_notes: list[str] = []
         for unit, asked_list in asked_by_unit.items():
             ev_entries = ev_by_unit.get(unit)
             if not ev_entries:
@@ -264,46 +270,43 @@ class ConstraintConflictChecker:
                         )
                     )
 
-        # 2. Explicit plan.constraints entity presence check
+        # 2. Explicit entity presence check (surface + general multilingual embedding fallback)
         sub_queries = plan.sub_queries or (plan.resolved_query,)
         missing_by_subquery: dict[str, list[str]] = {sq: [] for sq in sub_queries}
+        present_entities: list[str] = []
 
         for constraint in plan.constraints:
             c_clean = constraint.strip()
-            if not c_clean:
+            if not c_clean or _extract_num_units(c_clean):
                 continue
-            # Skip pure numeric-unit constraints already handled above
-            if _extract_num_units(c_clean):
+            is_present = _term_present_surface(c_clean, combined_norm, combined_compact) or _semantic_entity_present(
+                c_clean, passages, embedding_provider
+            )
+            if is_present:
+                present_entities.append(c_clean)
                 continue
-            if not _term_present_in_text(c_clean, combined_norm):
-                key = ("entity_missing", _normalize_surface(c_clean))
-                if key not in seen_conflicts:
-                    seen_conflicts.add(key)
-                    conflicts.append(
-                        ConstraintConflict(
-                            asked=c_clean,
-                            found="",
-                            kind="entity_missing",
-                        )
+            key = ("entity_missing", _normalize_surface(c_clean))
+            if key not in seen_conflicts:
+                seen_conflicts.add(key)
+                conflicts.append(
+                    ConstraintConflict(
+                        asked=c_clean,
+                        found="",
+                        kind="entity_missing",
                     )
-                # Map missing constraint to whichever sub-query mentions it (or all if single)
-                matched_any = False
-                c_norm = _normalize_surface(c_clean)
-                for sq in sub_queries:
-                    if c_norm in _normalize_surface(sq):
-                        missing_by_subquery[sq].append(c_clean)
-                        matched_any = True
-                if not matched_any and len(sub_queries) == 1:
-                    missing_by_subquery[sub_queries[0]].append(c_clean)
+                )
+            matched_any = False
+            c_norm = _normalize_surface(c_clean)
+            for sq in sub_queries:
+                if c_norm in _normalize_surface(sq):
+                    missing_by_subquery[sq].append(c_clean)
+                    matched_any = True
+            if not matched_any and len(sub_queries) == 1:
+                missing_by_subquery[sub_queries[0]].append(c_clean)
 
         has_numeric = any(c.kind == "numeric_mismatch" for c in conflicts)
-        # For a single-query question, a missing explicit entity constraint is a hard conflict.
-        # For multi-part queries, a missing entity only blocks its sub-query unless ALL sub-queries are missing entities.
         entity_conflicts = [c for c in conflicts if c.kind == "entity_missing"]
-        non_num_constraints = [c.strip() for c in plan.constraints if c.strip() and not _extract_num_units(c.strip())]
-        present_entities = [c for c in non_num_constraints if _term_present_in_text(c, combined_norm)]
         if is_comparison and entity_conflicts and present_entities:
-            # Comparison with one side present in notes -> soft note instead of hard conflict
             missing_str = ", ".join(c.asked for c in entity_conflicts)
             if plan.detected_lang == "zh":
                 soft_notes.append(f"笔记中未提及 {missing_str}，以下仅基于笔记中已有内容作答。")
