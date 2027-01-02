@@ -102,3 +102,15 @@ def test_strict_grader_rejects_repeated_followup_answer() -> None:
     )
     assert not res.passed
     assert res.followup_repeated
+
+
+def test_readme_benchmark_table_matches_benchmark_results_json() -> None:
+    import json
+
+    from src.evaluation.benchmark_format import render_benchmark_markdown_table
+
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    rows = json.loads((repo_root / "eval" / "benchmark_results.json").read_text(encoding="utf-8"))
+    expected_table = render_benchmark_markdown_table(rows)
+    readme_text = (repo_root / "README.md").read_text(encoding="utf-8")
+    assert expected_table in readme_text
