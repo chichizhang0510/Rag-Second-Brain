@@ -43,14 +43,14 @@ class GenerationConfig:
     ollama_model: str = DEFAULT_OLLAMA_MODEL
     ollama_fallback_models: tuple[str, ...] = ("qwen2.5:3b", "qwen3:8b")
     temperature: float = 0.1
-    max_tokens: int = 512
+    max_tokens: int = 768
     timeout_sec: float = 45.0
     connect_timeout_sec: float = 3.0
     disable_thinking: bool = True
 
     # Evidence windowing
     max_evidence_passages: int = 8
-    max_passage_chars: int = 1800
+    max_passage_chars: int = 900
 
     # CRAG three-way routing thresholds
     crag_correct_threshold: float = 0.65
@@ -86,12 +86,12 @@ class GenerationConfig:
             ollama_model=_env_str("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL),
             ollama_fallback_models=fallback_models,
             temperature=_env_float("RAG_GEN_TEMPERATURE", 0.1),
-            max_tokens=_env_int("RAG_GEN_MAX_TOKENS", 512),
+            max_tokens=_env_int("RAG_GEN_MAX_TOKENS", 768),
             timeout_sec=_env_float("OLLAMA_TIMEOUT", 45.0),
             connect_timeout_sec=_env_float("OLLAMA_CONNECT_TIMEOUT", 3.0),
             disable_thinking=_env_bool("OLLAMA_DISABLE_THINKING", True),
             max_evidence_passages=_env_int("RAG_GEN_MAX_PASSAGES", 8),
-            max_passage_chars=_env_int("RAG_GEN_MAX_PASSAGE_CHARS", 1800),
+            max_passage_chars=_env_int("RAG_GEN_MAX_PASSAGE_CHARS", 900),
             crag_correct_threshold=_env_float("RAG_CRAG_CORRECT_THRESHOLD", 0.65),
             crag_ambiguous_threshold=_env_float("RAG_CRAG_AMBIGUOUS_THRESHOLD", 0.30),
             subquery_coverage_threshold=_env_float("RAG_SUBQUERY_COVERAGE_THRESHOLD", 0.35),

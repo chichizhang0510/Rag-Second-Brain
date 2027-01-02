@@ -99,6 +99,76 @@ def _fuse_subquery_candidates(
     return fused
 
 
+
+def _query_focused_snippet(query: str, heading_path: str, text: str, max_chars: int = 640) -> str:
+    """Build a compact query-focused passage window so cross-encoder never misses late-chunk facts."""
+    body = text.strip()
+    prefix = f"{heading_path}\n" if heading_path else ""
+    budget = max(200, max_chars - len(prefix))
+    if len(body) <= budget:
+        return f"{prefix}{body}"
+    import re as _re
+
+    terms = [t.lower() for t in _re.findall(r"[A-Za-z0-9_]{3,}|[\u4e00-\u9fff]{2,}", query)]
+    if not terms:
+        return f"{prefix}{body[:budget]}"
+    low = body.lower()
+    best_start = 0
+    best_hits = -1
+    step = 120
+    for start in range(0, max(1, len(body) - budget + 1), step):
+        win = low[start : start + budget]
+        hits = sum(1 for t in terms if t in win)
+        if hits > best_hits:
+            best_hits = hits
+            best_start = start
+    return f"{prefix}{body[best_start : best_start + budget]}"
+
+
+def _interleave_subquery_candidates(
+    per_query_lists: Sequence[Sequence[RetrievedCandidate]],
+    *,
+    rrf_k: int = 60,
+    limit: int = 8,
+) -> list[RetrievedCandidate]:
+    """Ensure every sub-query gets guaranteed representation before filling remaining slots by RRF."""
+    if len(per_query_lists) <= 1:
+        return _fuse_subquery_candidates(per_query_lists, rrf_k=rrf_k, limit=limit)
+    fused_all = _fuse_subquery_candidates(per_query_lists, rrf_k=rrf_k, limit=max(limit * 3, 24))
+    by_id = {c.chunk.chunk_id: c for c in fused_all}
+    picked: list[RetrievedCandidate] = []
+    seen: set[str] = set()
+    # Round-robin top-2 from each sub-query first
+    for rank_i in range(2):
+        for clist in per_query_lists:
+            if rank_i < len(clist):
+                cid = clist[rank_i].chunk.chunk_id
+                if cid not in seen and cid in by_id:
+                    seen.add(cid)
+                    picked.append(by_id[cid])
+                    if len(picked) >= limit:
+                        return picked
+    for c in fused_all:
+        if c.chunk.chunk_id not in seen:
+            seen.add(c.chunk.chunk_id)
+            picked.append(c)
+            if len(picked) >= limit:
+                break
+    return picked
+
+
+
+def _last_answer_from_history(history: HistoryInput) -> str:
+    if not history:
+        return ""
+    last = history[-1]
+    if isinstance(last, dict):
+        return str(last.get("answer") or "")
+    if isinstance(last, tuple) and len(last) >= 2:
+        return str(last[1] or "")
+    return str(getattr(last, "answer", "") or "")
+
+
 class RagPipeline:
     """Single coherent RAG orchestrator shared by API, CLI, Web UI, and Eval."""
 
@@ -251,10 +321,11 @@ class RagPipeline:
             )
             for sq in search_queries
         ]
-        fused = _fuse_subquery_candidates(
+        eff_cands = max(max_cands, min(8, len(sub_queries) * 3)) if len(sub_queries) > 1 else max_cands
+        fused = _interleave_subquery_candidates(
             per_query_lists,
             rrf_k=self.settings.rrf_k,
-            limit=max_cands,
+            limit=eff_cands,
         )
         retrieval_ms = (time.perf_counter() - t_ret0) * 1000.0
 
@@ -264,19 +335,11 @@ class RagPipeline:
         if do_rerank and fused and self._neural_reranker is not None:
             reranked = True
             passages = [
-                f"{c.chunk.heading_path}\n{c.chunk.text}" if c.chunk.heading_path else c.chunk.text
+                _query_focused_snippet(plan.resolved_query, c.chunk.heading_path, c.chunk.parent_text or c.chunk.text)
                 for c in fused
             ]
-            if len(sub_queries) <= 1:
-                scores = self._neural_reranker.score(plan.resolved_query, passages)
-            else:
-                # Preserve best evidence for every sub-query in multi-part questions
-                all_sq_scores = [self._neural_reranker.score(sq, passages) for sq in sub_queries]
-                resolved_scores = self._neural_reranker.score(plan.resolved_query, passages)
-                scores = [
-                    max(resolved_scores[i], max(s[i] for s in all_sq_scores))
-                    for i in range(len(passages))
-                ]
+            # Run the cross-encoder exactly ONCE per query on the RRF-fused top-k pool
+            scores = self._neural_reranker.score(plan.resolved_query, passages)
             rerank_scores = {
                 cand.chunk.chunk_id: float(sc)
                 for cand, sc in zip(fused, scores, strict=True)
@@ -320,7 +383,7 @@ class RagPipeline:
             ollama_host=self.settings.ollama_host,
             ollama_model=self.settings.ollama_model or DEFAULT_OLLAMA_MODEL,
         )
-        return AnswerGenerator(config=gen_cfg, reranker=self.reranker)
+        return AnswerGenerator(config=gen_cfg, reranker=self.reranker, embedding_provider=self.store.embedding_provider)
 
     def _merge_latency(
         self,
@@ -372,7 +435,7 @@ class RagPipeline:
 
         generator = self._build_generator(gen_mode)
         t_gen0 = time.perf_counter()
-        grounded = generator.generate(plan, evidence)
+        grounded = generator.generate(plan, evidence, previous_answer=_last_answer_from_history(history))
         generation_ms = (time.perf_counter() - t_gen0) * 1000.0
         total_ms = (time.perf_counter() - t0) * 1000.0
 
@@ -451,7 +514,7 @@ class RagPipeline:
         generator = self._build_generator(gen_mode)
         t_gen0 = time.perf_counter()
         final_grounded: GroundedAnswer | None = None
-        for chunk in generator.generate_stream(plan, evidence):
+        for chunk in generator.generate_stream(plan, evidence, previous_answer=_last_answer_from_history(history)):
             if chunk.type == "token" and chunk.delta:
                 yield PipelineEvent(type="delta", payload={"text": chunk.delta})
             elif chunk.type == "final" and chunk.result is not None:

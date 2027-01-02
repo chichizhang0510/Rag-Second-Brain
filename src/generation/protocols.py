@@ -227,3 +227,36 @@ def resolve_reranker(reranker: Any | None) -> RerankerProtocol:
     raise TypeError(
         f"Reranker must implement score(query, passages) or score_pairs(query, texts); got {type(reranker).__name__}"
     )
+
+
+def fast_semantic_scores(
+    query: str,
+    passages: Sequence[str],
+    embedding_provider: Any | None = None,
+) -> list[float] | None:
+    """Fast (~15-25ms) BGE-M3 dense cosine + lexical overlap scorer for span/attribution tiers.
+
+    Returns None when no neural embedding_provider is supplied (or if it is HashEmbeddingProvider).
+    """
+    if embedding_provider is None or not passages:
+        return None
+    from src.embeddings.hash_provider import HashEmbeddingProvider
+
+    if isinstance(embedding_provider, HashEmbeddingProvider):
+        return None
+    lex_scores = LexicalFallbackReranker().score(query, passages)
+    texts = [query] + [p[:600] for p in passages]
+    if hasattr(embedding_provider, "embed_queries") and hasattr(embedding_provider, "embed_documents"):
+        q_vec = embedding_provider.embed_queries([query])[0]
+        p_vecs = embedding_provider.embed_documents([p[:600] for p in passages])
+    else:
+        vecs = embedding_provider.embed(texts)
+        q_vec = vecs[0]
+        p_vecs = vecs[1:]
+    sims = p_vecs @ q_vec
+    out: list[float] = []
+    for sim, lex in zip(sims, lex_scores, strict=True):
+        # Rescale cosine [0.25..0.85] -> [0..1] and blend with lexical overlap
+        cos_norm = max(0.0, min(1.0, (float(sim) - 0.25) / 0.60))
+        out.append(max(0.0, min(1.0, 0.68 * cos_norm + 0.32 * float(lex))))
+    return out

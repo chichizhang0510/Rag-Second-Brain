@@ -34,7 +34,7 @@ def build_grounded_messages(
         "5. Cover EVERY sub-query listed below. If a sub-query is not supported by the evidence, explicitly say the notes do not cover that part.",
         "6. If any constraint (number, duration, version, algorithm, or entity) in the question differs from the evidence (for example, question asks 14-day but notes only mention 7-day), explicitly state the mismatch or abstain; NEVER present the wrong fact as answering the asked constraint.",
         f"7. {abstain_line}",
-        "8. Output clean prose only: no <think> tags, no markdown headings, no raw LaTeX commands, no code fences, and never start a sentence with 'Because' or dangling fragments.",
+        "8. Output ONLY the direct final answer in 2-4 concise sentences with inline [n] citations. NEVER include meta-reasoning, task narration, or preamble (e.g., never write 'We are given', 'The sub-query is', 'Based on the provided evidence', 'Let us analyze'). No <think> tags, no markdown headings, no raw LaTeX commands, no code fences.",
     ]
 
     if crag_decision.route == "ambiguous":

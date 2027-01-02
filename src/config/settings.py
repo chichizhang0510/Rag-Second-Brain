@@ -66,8 +66,8 @@ class RagSettings:
     enable_rerank: bool = True
     rerank_backend: str = "cross-encoder"  # cross-encoder | lexical
     rerank_model: str = "BAAI/bge-reranker-v2-m3-int8"
-    rerank_max_candidates: int = 16
-    rerank_max_tokens: int = 512
+    rerank_max_candidates: int = 5
+    rerank_max_tokens: int = 160
     min_relevance_score: float = 0.0
 
     # Ingestion, parsing & chunking
@@ -136,8 +136,8 @@ def get_settings(*, repo_root: Path | None = None, reload: bool = False) -> RagS
         enable_rerank=_env_bool("RAG_ENABLE_RERANK", True),
         rerank_backend=_env_str("RAG_RERANK_BACKEND", "cross-encoder").lower(),
         rerank_model=_env_str("RAG_RERANK_MODEL", "BAAI/bge-reranker-v2-m3-int8"),
-        rerank_max_candidates=_env_int("RAG_RERANK_MAX_CANDIDATES", 16),
-        rerank_max_tokens=_env_int("RAG_RERANK_MAX_TOKENS", 512),
+        rerank_max_candidates=_env_int("RAG_RERANK_MAX_CANDIDATES", 5),
+        rerank_max_tokens=_env_int("RAG_RERANK_MAX_TOKENS", 160),
         min_relevance_score=_env_float("RAG_MIN_RELEVANCE_SCORE", 0.0),
         language=_env_str("RAG_LANGUAGE", "en"),
         pdf_parser=_env_str("RAG_PDF_PARSER", "pymupdf4llm").lower(),
