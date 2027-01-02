@@ -498,6 +498,12 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 
     from src.api.app import create_app
 
+    if not (1 <= args.port <= 65535):
+        print(
+            f"Error: --port must be an integer between 1 and 65535 (got {args.port}).",
+            file=sys.stderr,
+        )
+        return 2
     kb_dir = Path(args.kb_dir).expanduser().resolve()
     if not kb_dir.is_dir():
         print(f"Error: knowledge base directory not found: {kb_dir}", file=sys.stderr)

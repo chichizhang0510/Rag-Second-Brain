@@ -109,3 +109,12 @@ def test_cli_chat_help_and_unknown_command_not_treated_as_question(
     assert ":sync" in out
     assert "Unknown command" in out
     assert "Sources (" not in out
+
+
+def test_cli_serve_invalid_port_prints_friendly_error(capsys: pytest.CaptureFixture[str]) -> None:
+    for bad_port in ("0", "-5", "99999"):
+        rc = main(["serve", "--port", bad_port])
+        assert rc == 2
+        err = capsys.readouterr().err
+        assert "1 and 65535" in err
+        assert "Traceback" not in err
