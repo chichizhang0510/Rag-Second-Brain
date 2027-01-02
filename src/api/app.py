@@ -1,27 +1,55 @@
-"""FastAPI REST API + minimal web UI for Rag-Second-Brain."""
+"""FastAPI REST API + accessible local Web UI for Rag-Second-Brain."""
 
 from __future__ import annotations
 
+import json
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import HTMLResponse, Response
+from pydantic import BaseModel, Field, field_validator
 
 from src.augment.builder import build_augmented
 from src.augment.citations import verify_citations
+from src.augment.sanitize import clean_text_for_display
 from src.augment.types import AugmentOptions
 from src.config.settings import RagSettings, get_settings
 from src.embeddings.factory import create_embedding_provider
 from src.embeddings.protocol import EmbeddingProvider
 from src.index.corpus import ChunkIndex
 from src.index.store import PersistentIndexStore
+from src.llm_client.exceptions import LLMClientError, LLMConfigurationError
 from src.llm_client.factory import create_llm_provider
+from src.llm_client.local_extractive import LocalExtractiveLLM
 from src.retrieve.pipeline import retrieve_from_index
 from src.retrieve.types import RetrievalConfig, RetrievalFilter
 
 _UI_HTML_PATH = Path(__file__).resolve().parent.parent / "ui" / "index.html"
+_VALID_FILE_TYPES = frozenset({"md", "pdf", "txt"})
+_FAVICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">'
+    '<rect width="32" height="32" rx="7" fill="#131722"/>'
+    '<circle cx="12" cy="14" r="5" fill="none" stroke="#60a5fa" stroke-width="2.4"/>'
+    '<circle cx="20" cy="14" r="5" fill="none" stroke="#34d399" stroke-width="2.4"/>'
+    '<path d="M10 22h12" stroke="#e8ecf4" stroke-width="2.2" stroke-linecap="round"/>'
+    "</svg>"
+)
+
+
+def _has_cjk(text: str) -> bool:
+    return any("\u4e00" <= ch <= "\u9fff" for ch in text)
+
+
+def _relevance_label(rank: int, score: float, top_score: float) -> str:
+    if top_score <= 0:
+        return "Low"
+    ratio = score / top_score
+    if rank == 1 or ratio >= 0.85:
+        return "High"
+    if ratio >= 0.55:
+        return "Medium"
+    return "Low"
 
 
 class QueryRequest(BaseModel):
@@ -30,27 +58,53 @@ class QueryRequest(BaseModel):
     mode: str = Field(default="hybrid", pattern="^(bm25|dense|hybrid)$")
     top_k: int = Field(default=5, ge=1, le=20)
     enable_rerank: bool = False
-    language: str = Field(default="en", pattern="^(en|zh)$")
+    language: str = Field(default="auto", pattern="^(auto|en|zh)$")
     llm_backend: str = Field(default="auto", pattern="^(auto|local|ollama|openai)$")
     source_contains: str | None = None
     file_types: list[str] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     heading_contains: str | None = None
 
+    @field_validator("question")
+    @classmethod
+    def _question_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("Question must not be blank.")
+        return v.strip()
+
+    @field_validator("file_types")
+    @classmethod
+    def _validate_file_types(cls, v: list[str]) -> list[str]:
+        cleaned = []
+        for ft in v:
+            norm = ft.strip().lower().lstrip(".")
+            if not norm:
+                continue
+            if norm not in _VALID_FILE_TYPES:
+                raise ValueError(
+                    f"Unsupported file_type {ft!r}. Valid values: {', '.join(sorted(_VALID_FILE_TYPES))}."
+                )
+            cleaned.append(norm)
+        return cleaned
+
 
 class CitationOut(BaseModel):
     index: int
     chunk_id: str
     source: str
+    rel_path: str
     heading_path: str
     start_line: int
     end_line: int
     score: float
+    relevance: str
+    cited: bool
     channels: list[str]
     file_type: str
     tags: list[str]
     page: int | None
     snippet: str
+    full_text: str
 
 
 class QueryResponse(BaseModel):
@@ -60,12 +114,19 @@ class QueryResponse(BaseModel):
     mode: str
     reranked: bool
     grounded: bool
+    evidence_strength: str
     citation_precision: float
     abstained: bool
+    cited_indices: list[int]
     retrieval_ms: float
     generation_ms: float
     total_ms: float
     citations: list[CitationOut]
+
+
+class SkippedFileOut(BaseModel):
+    rel_path: str
+    reason: str
 
 
 class IngestRequest(BaseModel):
@@ -82,6 +143,7 @@ class IngestResponse(BaseModel):
     embedded_chunks: int
     elapsed_ms: float
     rebuilt_all: bool
+    skipped_files: list[SkippedFileOut] = Field(default_factory=list)
 
 
 class AppState:
@@ -133,6 +195,10 @@ class AppState:
             embedded_chunks=stats.embedded_chunks,
             elapsed_ms=round(stats.elapsed_ms, 2),
             rebuilt_all=stats.rebuilt_all,
+            skipped_files=[
+                SkippedFileOut(rel_path=s.rel_path, reason=s.reason)
+                for s in stats.skipped_files
+            ],
         )
 
 
@@ -144,42 +210,47 @@ def create_app(
     embedding_model_id: str | None = None,
     settings: RagSettings | None = None,
 ) -> FastAPI:
-    """Create the FastAPI application wired to a persistent incremental index."""
     cfg = settings or get_settings()
-    resolved_kb = (kb_dir or cfg.kb_dir or (cfg.repo_root / "knowledge_base")).resolve()
-    resolved_idx = (index_dir or cfg.index_dir or (cfg.repo_root / ".rag_index")).resolve()
+    repo_root = cfg.repo_root
+    if kb_dir is not None:
+        resolved_kb = kb_dir.resolve()
+    else:
+        sample = repo_root / "sample_corpus"
+        kb = repo_root / "knowledge_base"
+        resolved_kb = (sample if sample.is_dir() else kb).resolve()
+    resolved_index = (index_dir or cfg.index_dir or (repo_root / ".rag_index")).resolve()
 
     if embedding_provider is None:
-        provider = create_embedding_provider(
+        embedding_provider = create_embedding_provider(
             cfg.embedding_provider,
             model=cfg.embedding_model,
-            dim=cfg.embedding_dim,
         )
-        model_id = f"{cfg.embedding_provider}:{cfg.embedding_model}"
-    else:
-        provider = embedding_provider
-        model_id = embedding_model_id or type(embedding_provider).__name__
+    model_id = embedding_model_id or f"{cfg.embedding_provider}:{cfg.embedding_model}"
 
     state = AppState(
         kb_dir=resolved_kb,
-        index_dir=resolved_idx,
-        embedding_provider=provider,
+        index_dir=resolved_index,
+        embedding_provider=embedding_provider,
         embedding_model_id=model_id,
         settings=cfg,
     )
 
     app = FastAPI(
-        title="Rag-Second-Brain",
-        version="1.0.0",
-        description="Local-first hybrid RAG Second Brain with ONNX embeddings, RRF fusion, cross-encoder reranking, and inline citations.",
+        title="Rag-Second-Brain API",
+        version="1.1.0",
+        description="Local-first bilingual hybrid RAG over Markdown, PDF, and text notes.",
     )
     app.state.rag = state
 
     @app.get("/", response_class=HTMLResponse)
-    def ui_root() -> str:
-        if _UI_HTML_PATH.is_file():
-            return _UI_HTML_PATH.read_text(encoding="utf-8")
-        return "<h1>Rag-Second-Brain</h1><p>UI file not found.</p>"
+    def serve_ui() -> HTMLResponse:
+        if not _UI_HTML_PATH.is_file():
+            raise HTTPException(status_code=404, detail="UI bundle not found")
+        return HTMLResponse(_UI_HTML_PATH.read_text(encoding="utf-8"))
+
+    @app.get("/favicon.ico")
+    def favicon() -> Response:
+        return Response(content=_FAVICON_SVG, media_type="image/svg+xml")
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
@@ -187,22 +258,40 @@ def create_app(
             "status": "ok",
             "chunks": len(state.index),
             "embedding_model": state.embedding_model_id,
+            "kb_dir": str(state.kb_dir),
         }
 
     @app.get("/api/stats")
     def stats() -> dict[str, object]:
+        meta = state.store.get_meta()
         docs = state.store.list_documents()
+        stale = state.store.check_staleness(state.kb_dir)
         all_tags = sorted({t for d in docs for t in d.tags})
         file_types = sorted({d.file_type for d in docs})
+        skipped_files: list[dict[str, str]] = []
+        raw_skipped = meta.get("skipped_files_json")
+        if raw_skipped:
+            try:
+                skipped_files = json.loads(raw_skipped)
+            except Exception:
+                skipped_files = []
         return {
             "kb_dir": str(state.kb_dir),
+            "kb_name": state.kb_dir.name,
             "index_dir": str(state.store.index_dir),
             "embedding_model": state.embedding_model_id,
             "total_documents": len(docs),
             "total_chunks": len(state.index),
             "file_types": file_types,
             "tags": all_tags,
-            "meta": state.store.get_meta(),
+            "skipped_files": skipped_files,
+            "staleness": {
+                "is_stale": stale.is_stale,
+                "added_count": stale.added_count,
+                "modified_count": stale.modified_count,
+                "removed_count": stale.removed_count,
+            },
+            "meta": {k: v for k, v in meta.items() if k != "skipped_files_json"},
             "documents": [
                 {
                     "rel_path": d.rel_path,
@@ -215,26 +304,60 @@ def create_app(
             ],
         }
 
+    @app.get("/api/source")
+    def get_source(rel_path: str = Query(..., min_length=1)) -> dict[str, object]:
+        candidate = (state.kb_dir / rel_path).resolve()
+        try:
+            candidate.relative_to(state.kb_dir)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="Invalid source path.") from exc
+        if not candidate.is_file():
+            raise HTTPException(status_code=404, detail=f"Source file not found: {rel_path}")
+        suffix = candidate.suffix.lower()
+        if suffix == ".pdf":
+            from src.ingest.pdf_loader import split_pdf_file
+
+            try:
+                chunks = split_pdf_file(candidate)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            content = "\n\n".join(f"--- Page {c.page} ---\n{c.text}" for c in chunks)
+            return {"rel_path": rel_path, "file_type": "pdf", "content": content[:24000]}
+        text = candidate.read_text(encoding="utf-8", errors="replace")
+        return {"rel_path": rel_path, "file_type": suffix.lstrip(".") or "txt", "content": text[:24000]}
+
+    @app.get("/api/eval")
+    def get_eval_results() -> dict[str, object]:
+        eval_path = repo_root / "eval" / "benchmark_results.json"
+        if not eval_path.is_file():
+            return {"available": False, "results": []}
+        try:
+            data = json.loads(eval_path.read_text(encoding="utf-8"))
+        except Exception:
+            return {"available": False, "results": []}
+        return {"available": True, "results": data}
+
     @app.post("/api/ingest", response_model=IngestResponse)
     def ingest(req: IngestRequest) -> IngestResponse:
-        if not state.kb_dir.is_dir():
-            raise HTTPException(status_code=404, detail=f"Knowledge base not found: {state.kb_dir}")
-        return state.sync(force_rebuild=req.force_rebuild)
+        try:
+            return state.sync(force_rebuild=req.force_rebuild)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Indexing failed: {exc}") from exc
 
     @app.post("/api/query", response_model=QueryResponse)
     def query(req: QueryRequest) -> QueryResponse:
         t_start = time.perf_counter()
         filt = RetrievalFilter(
-            source_contains=req.source_contains or None,
+            source_contains=req.source_contains,
             file_types=tuple(req.file_types),
-            heading_contains=req.heading_contains or None,
+            heading_contains=req.heading_contains,
             tags=tuple(req.tags),
         )
         rcfg = RetrievalConfig(
             top_k=req.top_k,
             mode=req.mode,
-            fusion_k=max(req.top_k * 3, state.settings.fusion_k),
-            rrf_k=state.settings.rrf_k,
             enable_rerank=req.enable_rerank,
             rerank_backend=state.settings.rerank_backend,
             rerank_model=state.settings.rerank_model,
@@ -242,44 +365,75 @@ def create_app(
         )
 
         t_ret0 = time.perf_counter()
-        hits = retrieve_from_index(
-            req.query or req.question,
-            state.index,
-            rcfg,
-            embedding_provider=state.embedding_provider,
-        )
+        try:
+            hits = retrieve_from_index(
+                req.query or req.question,
+                state.index,
+                rcfg,
+                embedding_provider=state.embedding_provider,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"Retrieval failed: {exc}") from exc
         retrieval_ms = (time.perf_counter() - t_ret0) * 1000.0
 
+        lang = ("zh" if _has_cjk(req.question) else "en") if req.language == "auto" else req.language
         messages, citations = build_augmented(
             hits,
             req.question,
-            AugmentOptions(language=req.language),
+            AugmentOptions(language=lang),
         )
 
         t_gen0 = time.perf_counter()
-        backend_name, llm = create_llm_provider(req.llm_backend, settings=state.settings)
-        answer = llm.generate(messages)
+        try:
+            backend_name, llm = create_llm_provider(
+                req.llm_backend,
+                settings=state.settings,
+                embedding_provider=state.embedding_provider,
+            )
+            answer = llm.generate(messages)
+        except LLMConfigurationError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=f"{exc} Switch LLM backend to 'local' for zero-key answers.",
+            ) from exc
+        except (LLMClientError, ValueError, RuntimeError) as exc:
+            raise HTTPException(
+                status_code=502,
+                detail=f"LLM backend ({req.llm_backend}) unavailable: {exc}",
+            ) from exc
         generation_ms = (time.perf_counter() - t_gen0) * 1000.0
 
         ver = verify_citations(answer, num_sources=len(citations))
+        strength = (
+            llm.last_evidence_strength
+            if isinstance(llm, LocalExtractiveLLM)
+            else ("none" if ver.is_abstention else "high")
+        )
+        cited_set = set(ver.valid_indices)
+        top_score = hits[0].score if hits else 0.0
         total_ms = (time.perf_counter() - t_start) * 1000.0
 
         citation_outs: list[CitationOut] = []
         for idx, (cit, hit) in enumerate(zip(citations, hits, strict=True), start=1):
+            clean_full = clean_text_for_display(hit.text)
             citation_outs.append(
                 CitationOut(
                     index=idx,
                     chunk_id=cit.chunk_id,
                     source=cit.source,
+                    rel_path=cit.rel_path or hit.rel_path or cit.source,
                     heading_path=cit.heading_path,
                     start_line=cit.start_line,
                     end_line=cit.end_line,
                     score=round(hit.score, 4),
+                    relevance=_relevance_label(idx, hit.score, top_score),
+                    cited=(idx in cited_set),
                     channels=list(hit.channels),
                     file_type=hit.file_type,
                     tags=list(hit.tags),
                     page=hit.page,
-                    snippet=hit.text[:480],
+                    snippet=clean_text_for_display(hit.text, max_chars=420),
+                    full_text=clean_full,
                 )
             )
 
@@ -290,8 +444,10 @@ def create_app(
             mode=req.mode,
             reranked=req.enable_rerank,
             grounded=ver.grounded,
+            evidence_strength=strength,
             citation_precision=round(ver.citation_precision, 3),
             abstained=ver.is_abstention,
+            cited_indices=sorted(cited_set),
             retrieval_ms=round(retrieval_ms, 2),
             generation_ms=round(generation_ms, 2),
             total_ms=round(total_ms, 2),
