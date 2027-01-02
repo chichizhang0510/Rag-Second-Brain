@@ -7,6 +7,11 @@ import re
 from src.augment.sanitize import clean_line
 from src.embeddings.hash_provider import HashEmbeddingProvider
 from src.embeddings.protocol import EmbeddingProvider
+from src.generation.text_utils import (
+    clean_latex_and_code,
+    is_mid_word_start,
+    strip_pdf_subheading_prefix,
+)
 from src.ingest.pdf_loader import is_pdf_heading_line
 from src.retrieve.cross_encoder import DEFAULT_RERANK_MODEL, CrossEncoderReranker
 from src.retrieve.tokenize import tokenize
@@ -30,7 +35,7 @@ _METADATA_LINE_RE = re.compile(
 _HR_OR_TABLE_SEP_RE = re.compile(r"^\s*(?:[-*_]{3,}|\|?[\s:-]+\|[\s|:-]*)\s*$")
 _LIST_ITEM_RE = re.compile(r"^\s*(?:[-*+•▪◦‣]\s+|\(?\d+[.)]\s+)")
 _LEADING_CONNECTOR_RE = re.compile(
-    r"^(?:(?:however|moreover|furthermore|therefore|thus|additionally|also|similarly|consequently|instead|meanwhile|nonetheless|nevertheless|in addition|on the other hand|as a result|for example|for instance)\s*[,，]\s*|(?:然而|但是|不过|此外|另外|因此|所以|同时|例如)[，,：:\s]*)",
+    r"^(?:(?:however|moreover|furthermore|therefore|thus|additionally|also|similarly|consequently|instead|meanwhile|nonetheless|nevertheless|in addition|on the other hand|as a result|for example|for instance)\s*[,，]\s*|because\s+|(?:然而|但是|不过|此外|另外|因此|所以|同时|例如)[，,：:\s]*)",
     re.IGNORECASE,
 )
 _DANGLING_END_RE = re.compile(
@@ -92,7 +97,7 @@ def _extract_question_and_blocks(messages: list[dict[str, str]]) -> tuple[str, l
 
 def _is_heading_or_title_line(raw_line: str, header: str) -> bool:
     s = raw_line.strip()
-    if not s:
+    if not s or is_mid_word_start(s):
         return True
     if _MD_HEADING_RE.match(s) or _METADATA_LINE_RE.match(s) or _HR_OR_TABLE_SEP_RE.match(s):
         return True
@@ -200,7 +205,7 @@ def _extract_sentences(body: str, header: str) -> list[str]:
     sents: list[str] = []
     for para in _extract_prose_paragraphs(body, header):
         for raw_sent in _SENTENCE_SPLIT_RE.split(para):
-            s = raw_sent.strip()
+            s = strip_pdf_subheading_prefix(clean_latex_and_code(raw_sent.strip()), heading_path=header)
             if not _is_sentence_fragment(s):
                 sents.append(s)
     return sents
@@ -465,8 +470,8 @@ class LocalExtractiveLLM:
         for (_b_i, src_idx, _hdr, win_text, n_sents, p_prob), w_prob in zip(window_items, win_probs, strict=True):
             # True calibrated relevance is anchored by both passage and window cross-encoder probabilities
             cal_prob = 0.35 * p_prob + 0.65 * w_prob
-            # Slight tie-break preference for contiguous 2-sentence spans over lone sentences
-            rank_score = cal_prob + (0.04 if n_sents >= 2 else 0.0)
+            # Prefer concise, directly relevant spans without unconditionally boosting 2-sentence windows
+            rank_score = cal_prob
             scored_windows.append((rank_score, cal_prob, src_idx, win_text, n_sents, _has_cjk(win_text), p_prob))
 
         scored_windows.sort(key=lambda x: x[0], reverse=True)
