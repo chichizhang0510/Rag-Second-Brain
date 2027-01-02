@@ -18,5 +18,13 @@ def iter_markdown_files(kb_dir: Path) -> list[Path]:
     # rglob 表示递归遍历子目录
     # - 如果目录下有子目录，则递归遍历子目录
     # - 如果目录下没有子目录，则返回空列表
-    paths = sorted(p for p in kb_dir.rglob("*.md") if p.is_file())
-    return paths
+    root = kb_dir.resolve()
+    paths: list[Path] = []
+    for p in kb_dir.rglob("*.md"):
+        try:
+            resolved = p.resolve()
+            if resolved.is_relative_to(root) and resolved.is_file():
+                paths.append(p)
+        except (OSError, RuntimeError):
+            continue
+    return sorted(paths)

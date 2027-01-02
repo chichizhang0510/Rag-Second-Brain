@@ -43,6 +43,8 @@ from src.ingest.pipeline import (
     compute_file_sha256,
     ingest_file_records,
     iter_supported_files,
+    rejected_kb_paths,
+    resolve_kb_path,
 )
 
 logger = logging.getLogger(__name__)
@@ -756,7 +758,7 @@ class SQLiteHybridIndexStore:
         removed = len(set(existing) - set(disk_files))
         modified = 0
         for rel in set(disk_files) & set(existing):
-            if compute_file_sha256(disk_files[rel]) != existing[rel]:
+            if compute_file_sha256(resolve_kb_path(disk_files[rel], root)) != existing[rel]:
                 modified += 1
         return StalenessReport(
             is_stale=bool(added or modified or removed),
@@ -782,7 +784,10 @@ class SQLiteHybridIndexStore:
             rel = path.relative_to(root).as_posix()
             disk_files[rel] = path
 
-        disk_hashes = {rel: compute_file_sha256(abs_path) for rel, abs_path in disk_files.items()}
+        disk_hashes = {
+            rel: compute_file_sha256(resolve_kb_path(abs_path, root))
+            for rel, abs_path in disk_files.items()
+        }
 
         now_iso = datetime.now(UTC).isoformat()
         added = 0
@@ -790,7 +795,7 @@ class SQLiteHybridIndexStore:
         unchanged = 0
         removed = 0
         embedded = 0
-        skipped: list[SkippedFile] = []
+        skipped: list[SkippedFile] = rejected_kb_paths(root)
         encoding_warnings: list[EncodingWarning] = []
 
         with self._lock, self._connect() as conn:
@@ -821,6 +826,7 @@ class SQLiteHybridIndexStore:
                     continue
 
                 try:
+                    resolve_kb_path(abs_path, root)
                     if self._custom_chunker:
                         records = self._chunker(abs_path, rel_path, sha)
                         enc_warn = None
