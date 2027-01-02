@@ -65,8 +65,13 @@ class RagSettings:
     rerank_model: str = "BAAI/bge-reranker-v2-m3-int8"
     min_relevance_score: float = 0.0
 
-    # Ingestion & storage
+    # Ingestion, parsing & chunking
     language: str = "en"
+    pdf_parser: str = "pymupdf4llm"  # pymupdf4llm | docling | pypdf
+    use_ast_chunker: bool = False
+    child_target_tokens: int = 350
+    child_overlap_tokens: int = 50
+    parent_max_tokens: int = 1100
     max_chunk_chars: int | None = 1800
     chunk_overlap_chars: int = 200
     kb_dir: Path | None = None
@@ -122,6 +127,11 @@ def get_settings(*, repo_root: Path | None = None, reload: bool = False) -> RagS
         rerank_model=_env_str("RAG_RERANK_MODEL", "BAAI/bge-reranker-v2-m3-int8"),
         min_relevance_score=_env_float("RAG_MIN_RELEVANCE_SCORE", 0.0),
         language=_env_str("RAG_LANGUAGE", "en"),
+        pdf_parser=_env_str("RAG_PDF_PARSER", "pymupdf4llm").lower(),
+        use_ast_chunker=_env_bool("RAG_USE_AST_CHUNKER", False),
+        child_target_tokens=_env_int("RAG_CHILD_TARGET_TOKENS", 350),
+        child_overlap_tokens=_env_int("RAG_CHILD_OVERLAP_TOKENS", 50),
+        parent_max_tokens=_env_int("RAG_PARENT_MAX_TOKENS", 1100),
         max_chunk_chars=max_chunk,
         chunk_overlap_chars=_env_int("RAG_CHUNK_OVERLAP_CHARS", 200),
         kb_dir=None,

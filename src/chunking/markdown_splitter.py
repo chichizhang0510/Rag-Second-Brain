@@ -17,7 +17,7 @@ from src.chunking.chunk_build import (
 )
 from src.chunking.types import Chunk
 
-HEADING_RE = re.compile(r"^(#{1,3})\s+(.+?)\s*$")
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 _PREAMBLE = "<preamble>"
 
 
