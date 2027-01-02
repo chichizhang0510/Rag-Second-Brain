@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from functools import partial
 from pathlib import Path, PurePosixPath
 
 _ABS = r"(?:file://[^\s'\x22<>]+|/(?!/)[^\s'\x22<>]+|[A-Za-z]:[\\/][^\s'\x22<>]*|\\\\[^\s'\x22<>]+)"
@@ -11,6 +12,10 @@ _QUOTED_ABS = re.compile(
     r"""(?P<q>['"])(?P<path>(?:file://|/|[A-Za-z]:[\\/]|\\\\)(?:\\.|(?!(?P=q)).)*?)(?P=q)"""
 )
 _BARE_ABS = re.compile(r"(?<![\w:/\\.<>-])" + _ABS)
+
+
+def _replace_match(value: str, _match: re.Match[str]) -> str:
+    return value
 
 
 def _variants(path: Path) -> set[str]:
@@ -64,7 +69,7 @@ def sanitize_ingest_message(message: str, kb_dir: Path | None, path: Path | None
         # Avoid replacing a sibling directory that merely shares the same prefix.
         boundary = "" if source.endswith(("/", "\\")) else r"(?=$|\.(?:\s|$)|[\s'\":,;)\]}>])"
         pattern = r"(?<![\w/\\])" + re.escape(source) + boundary
-        message = re.sub(pattern, lambda _m, value=replacements[source]: value, message)
+        message = re.sub(pattern, partial(_replace_match, replacements[source]), message)
 
     def external(value: str) -> str:
         normalized = value.replace("\\\\", "\\").replace("\\", "/").rstrip("/")
