@@ -47,10 +47,18 @@ _DANGLING_END_RE = re.compile(
 )
 _CJK_DANGLING_END_RE = re.compile(r"(?:的|了|和|与|在|对|把|被|将|为|于|以|及|或|由)\s*[。！？]?\s*$")
 
-# Sentence boundary regex that avoids splitting on decimals (0.75), IPs (1.1.1.1), or citations ([1].)
-_SENTENCE_BOUNDARY_RE = re.compile(
-    r"(?:(?<=[.!?])(?:\s*\[\d+\])*(?=\s+[A-Z\u4e00-\u9fff0-9(\"\'])|(?<=[。！？])(?:\s*\[\d+\])*\s*)"
+# Sentence-end matcher that keeps trailing [n] citations attached to their sentence
+# and avoids splitting on decimals (0.75) or IPs (1.1.1.1).
+_SENTENCE_END_RE = re.compile(
+    r"(?:[.!?](?:\s*\[\d+\])*(?=\s+[A-Z\u4e00-\u9fff0-9(\"\']|\s*$)"
+    r"|[。！？](?:\s*\[\d+\])*)"
 )
+
+def _split_by_sentence_end(text: str) -> list[str]:
+    """Split text at sentence-ending punctuation while keeping trailing [n] citations attached."""
+    marked = _SENTENCE_END_RE.sub(lambda m: m.group(0) + "<<<SENT>>>", text)
+    return marked.split("<<<SENT>>>")
+
 _MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
 
 
@@ -109,6 +117,7 @@ def clean_latex_and_code(text: str) -> str:
     out = _LATEX_CMD_RE.sub(" ", out)
     out = re.sub(r"[{}]", "", out)
     out = _BROKEN_LEADING_LATEX_RE.sub("", out)
+    out = re.sub(r"[\u2061\u2062\u2063\u200b\ufeff]", "", out)
     return _MULTI_SPACE_RE.sub(" ", out).strip()
 
 
@@ -287,7 +296,7 @@ def split_sentences(text: str) -> list[str]:
         s = _LIST_ITEM_RE.sub("", s).strip()
         if not s:
             continue
-        parts = _SENTENCE_BOUNDARY_RE.split(s)
+        parts = _split_by_sentence_end(s)
         for part in parts:
             p = part.strip()
             if p:

@@ -49,6 +49,8 @@ def _is_multi_signal_sufficient(
     scores: list[float],
     top_passage: NormalizedPassage,
     config: GenerationConfig,
+    *,
+    plan: QueryPlan | None = None,
 ) -> bool:
     """Calibrated multi-signal sufficiency check combining reranker score, margin, dense sim, and hybrid agreement."""
     if top_score >= config.crag_ambiguous_threshold:
@@ -68,12 +70,14 @@ def _is_multi_signal_sufficient(
     ):
         return True
 
-    # Signal B: Multi-channel (dense + bm25/sparse) agreement with strong rerank peak over OOC noise
+    # Signal B: Short definitional query whose explicit entity/acronym appears directly in top passage heading
     if (
-        top_score >= 0.06
+        plan is not None
+        and len(plan.resolved_query.split()) <= 5
+        and top_score >= 0.05
         and len(top_passage.channels) >= 2
-        and top_passage.dense_score >= 0.42
-        and margin_ratio >= 2.0
+        and plan.constraints
+        and any(c.lower() in top_passage.heading_path.lower() for c in plan.constraints if len(c) >= 2)
     ):
         return True
 
@@ -144,7 +148,7 @@ class CRAGRouter:
         best_idx = max(range(len(deduped)), key=lambda i: effective_scores[i])
         top_score = effective_scores[best_idx]
         top_sufficient = _is_multi_signal_sufficient(
-            top_score, effective_scores, deduped[best_idx], self.config
+            top_score, effective_scores, deduped[best_idx], self.config, plan=plan
         )
 
         # Determine per-sub-query coverage
@@ -165,7 +169,7 @@ class CRAGRouter:
                 sub_query_coverage[sq] = True
             else:
                 sub_query_coverage[sq] = _is_multi_signal_sufficient(
-                    best_sq, sq_list, deduped[sq_best_i], self.config
+                    best_sq, sq_list, deduped[sq_best_i], self.config, plan=plan
                 )
 
         uncovered = tuple(sq for sq in sub_queries if not sub_query_coverage[sq])

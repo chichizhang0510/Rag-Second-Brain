@@ -245,6 +245,21 @@ class ConstraintConflictChecker:
         for unit, asked_list in asked_by_unit.items():
             ev_entries = ev_by_unit.get(unit)
             if not ev_entries:
+                # If the query specifies an explicit duration/quantity/version constraint (e.g., 90-day, HTTP/1.0)
+                # and the evidence has no matching numeric value for that unit (nor the number itself), flag mismatch.
+                if unit in {"day", "week", "month", "year", "hour", "minute", "second", "ms", "kb", "mb", "gb", "tb"} or unit.startswith("ver:"):
+                    for asked_num, asked_surface in asked_list:
+                        if not re.search(rf"\b{re.escape(asked_num)}\b", combined_evidence):
+                            key = ("numeric_mismatch", f"{unit}:{asked_num}")
+                            if key not in seen_conflicts:
+                                seen_conflicts.add(key)
+                                conflicts.append(
+                                    ConstraintConflict(
+                                        asked=asked_surface,
+                                        found="no matching value",
+                                        kind="numeric_mismatch",
+                                    )
+                                )
                 continue
             ev_nums = {n for n, _ in ev_entries}
             present_asked = [(n, surf) for n, surf in asked_list if n in ev_nums]
@@ -307,24 +322,19 @@ class ConstraintConflictChecker:
                 missing_by_subquery[sub_queries[0]].append(c_clean)
 
         has_numeric = any(c.kind == "numeric_mismatch" for c in conflicts)
-        entity_conflicts = [c for c in conflicts if c.kind == "entity_missing"]
-        if is_comparison and entity_conflicts and present_entities:
-            missing_str = ", ".join(c.asked for c in entity_conflicts)
-            if plan.detected_lang == "zh":
-                soft_notes.append(f"笔记中未提及 {missing_str}，以下仅基于笔记中已有内容作答。")
-            else:
-                soft_notes.append(f"Your notes do not mention {missing_str}; the answer below covers what is in your notes.")
-            conflicts = [c for c in conflicts if c.kind != "entity_missing"]
-            missing_by_subquery = {sq: [] for sq in sub_queries}
-            has_all_entity_missing = False
-        else:
-            has_all_entity_missing = (
-                len(sub_queries) == 1
-                and any(c.kind == "entity_missing" for c in conflicts)
-            ) or (
-                len(sub_queries) > 1
-                and all(bool(missing_by_subquery[sq]) for sq in sub_queries)
-            )
+        # Missing explicit entities remain hard conflicts (even in comparisons like "Raft vs Paxos"
+        # when Paxos is completely absent from the corpus) so unanswerable near-miss comparisons abstain.
+        has_all_entity_missing = (
+            len(sub_queries) == 1
+            and any(c.kind == "entity_missing" for c in conflicts)
+        ) or (
+            len(sub_queries) > 1
+            and any(c.kind == "entity_missing" for c in conflicts)
+            and is_comparison
+        ) or (
+            len(sub_queries) > 1
+            and all(bool(missing_by_subquery[sq]) for sq in sub_queries)
+        )
 
         return ConstraintCheckResult(
             has_hard_conflict=has_numeric or has_all_entity_missing,

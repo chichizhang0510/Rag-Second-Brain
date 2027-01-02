@@ -187,7 +187,7 @@ class EnhancedExtractiveGenerator:
                 need_semantic = is_cross_script or (max(lex_sc, default=0.0) < 0.35)
                 if need_semantic:
                     top_k_idx = sorted(range(len(sent_texts)), key=lambda i: lex_sc[i], reverse=True)[:6]
-                    sub_texts = [sent_texts[i] for i in top_k_idx]
+                    sub_texts = [sent_texts[i][:240] for i in top_k_idx]
                     sub_sem = self._score_sentences_semantic(sem_query, sub_texts, embedding_provider)
                     if sub_sem is not None:
                         sem_sq = [0.0] * len(sent_texts)
@@ -267,6 +267,10 @@ class EnhancedExtractiveGenerator:
                     break
                 norm_c = cand[2].lower().rstrip(".!?。！？")
                 if norm_c in seen_sentences or cand[2].lower() in seen_sentences:
+                    continue
+                if (prev_turn_sentences or prev_turn_term_sets) and _is_repeated_from_prev(
+                    cand[2], prev_turn_sentences, prev_turn_term_sets
+                ):
                     continue
                 if cand[3] < min_extra_score:
                     continue
