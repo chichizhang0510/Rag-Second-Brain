@@ -60,3 +60,55 @@ def test_custom_corpus_suggestions_are_verified_against_pipeline(tmp_path: Path)
     for s in stats["sample_questions"]:
         resp = client.post("/api/query", json={"question": s["query"]}).json()
         assert resp["abstained"] is False
+
+
+def test_suggestions_are_natural_questions_not_bare_headings_and_cached(tmp_path: Path) -> None:
+    kb = tmp_path / "team_kb"
+    kb.mkdir()
+    (kb / "workflow.md").write_text(
+        "# Branch naming\n\n"
+        "Branch naming uses feature/<ticket>-<slug> for features and fix/<ticket>-<slug> for bug fixes.\n\n"
+        "# Code review rules\n\n"
+        "Code review rules require at least one approving peer review and passing CI checks before merging.\n\n"
+        "# Hotfix process\n\n"
+        "The hotfix process branches from the production release tag, applies a minimal patch, and merges back to main.\n\n"
+        "# Running Time Analysis\n\n"
+        "Running time analysis inspects asymptotic upper bounds for loops and recursive calls.\n",
+        encoding="utf-8",
+    )
+    idx_dir = tmp_path / ".idx"
+    app = create_app(kb_dir=kb, index_dir=idx_dir, embedding_provider=HashEmbeddingProvider(dim=64))
+    client = TestClient(app)
+    stats = client.get("/api/stats").json()
+    chips = stats["sample_questions"]
+    assert len(chips) >= 1
+    for chip in chips:
+        # Must be a natural question ending with ? or ？, not a bare heading
+        assert chip["label"].endswith(("?", "？")), f"Chip label is not a question: {chip!r}"
+        assert chip["query"].endswith(("?", "？")), f"Chip query is not a question: {chip!r}"
+        assert chip["label"] not in {"Branch naming", "Code review rules", "Hotfix process", "Running Time Analysis"}
+
+    # Verify persistent cache file was written and reused on restart
+    cache_path = idx_dir / "suggestions_cache.json"
+    assert cache_path.is_file()
+    app2 = create_app(kb_dir=kb, index_dir=idx_dir, embedding_provider=HashEmbeddingProvider(dim=64))
+    client2 = TestClient(app2)
+    stats2 = client2.get("/api/stats").json()
+    assert stats2["sample_questions"] == chips
+
+
+def test_chinese_corpus_suggestions_are_chinese_questions(tmp_path: Path) -> None:
+    kb = tmp_path / "zh_kb"
+    kb.mkdir()
+    (kb / "os.md").write_text(
+        "# 死锁的四个必要条件\n\n"
+        "死锁的四个必要条件是互斥、占有并等待、不可剥夺和循环等待，破坏其中任意一个条件即可预防死锁。\n",
+        encoding="utf-8",
+    )
+    app = create_app(kb_dir=kb, index_dir=tmp_path / ".idx", embedding_provider=HashEmbeddingProvider(dim=64))
+    client = TestClient(app)
+    chips = client.get("/api/stats").json()["sample_questions"]
+    assert len(chips) >= 1
+    for chip in chips:
+        assert chip["label"].endswith("？")
+        assert chip["query"].endswith("？")
