@@ -12,7 +12,7 @@ from src.chunking.markdown_splitter import MarkdownSplitter
 from src.chunking.types import Chunk
 from src.ingest.frontmatter import parse_frontmatter
 from src.ingest.pdf_loader import split_pdf_file
-from src.ingest.text_loader import split_text_file
+from src.ingest.text_loader import read_text_with_encoding, split_text_file
 
 logger = logging.getLogger(__name__)
 
@@ -28,12 +28,19 @@ class IngestedDocument:
     file_type: str
     tags: tuple[str, ...]
     chunks: list[Chunk]
+    encoding_warning: str | None = None
 
 
 @dataclass(frozen=True)
 class SkippedFile:
     rel_path: str
     reason: str
+
+
+@dataclass(frozen=True)
+class EncodingWarning:
+    rel_path: str
+    warning: str
 
 
 def compute_file_sha256(path: Path) -> str:
@@ -57,17 +64,30 @@ def iter_supported_files(kb_dir: Path) -> list[Path]:
     return sorted(paths)
 
 
+def count_unsupported_files(kb_dir: Path) -> int:
+    """Count non-hidden files under kb_dir whose extension is not supported."""
+    if not kb_dir.is_dir():
+        return 0
+    return sum(
+        1
+        for p in kb_dir.rglob("*")
+        if p.is_file()
+        and p.suffix.lower() not in SUPPORTED_EXTENSIONS
+        and not any(part.startswith(".") for part in p.relative_to(kb_dir).parts)
+    )
+
+
 def _split_markdown_with_metadata(
     path: Path,
     *,
     max_chunk_chars: int | None,
     file_sha: str,
-) -> tuple[tuple[str, ...], list[Chunk]]:
-    raw = path.read_text(encoding="utf-8", errors="replace")
+) -> tuple[tuple[str, ...], list[Chunk], str | None]:
+    raw, enc_warning = read_text_with_encoding(path)
     fm = parse_frontmatter(raw)
     lines = fm.body.splitlines()
     if not lines:
-        return fm.tags, []
+        return fm.tags, [], enc_warning
 
     splitter = MarkdownSplitter(source=path.name, stem=path.stem, max_chunk_chars=max_chunk_chars)
     for offset, line in enumerate(lines):
@@ -100,7 +120,7 @@ def _split_markdown_with_metadata(
         )
         for c in splitter.chunks
     ]
-    return fm.tags, enriched
+    return fm.tags, enriched, enc_warning
 
 
 def ingest_file(
@@ -118,10 +138,11 @@ def ingest_file(
     sha = compute_file_sha256(path)
     mtime = path.stat().st_mtime
     rel_path = path.relative_to(kb_dir).as_posix() if kb_dir is not None else path.name
+    enc_warning: str | None = None
 
     if suffix in {".md", ".markdown"}:
         file_type = "md"
-        tags, chunks = _split_markdown_with_metadata(
+        tags, chunks, enc_warning = _split_markdown_with_metadata(
             path,
             max_chunk_chars=max_chunk_chars,
             file_sha=sha,
@@ -138,6 +159,7 @@ def ingest_file(
     else:
         file_type = "txt"
         tags = ()
+        _, enc_warning = read_text_with_encoding(path)
         chunks = split_text_file(
             path,
             max_chunk_chars=max_chunk_chars,
@@ -155,6 +177,7 @@ def ingest_file(
         file_type=file_type,
         tags=tags,
         chunks=chunks,
+        encoding_warning=enc_warning,
     )
 
 

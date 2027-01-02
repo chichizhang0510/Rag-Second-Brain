@@ -1,13 +1,96 @@
-"""Page- and paragraph-aware PDF chunker using pypdf."""
+"""Page- and paragraph-aware PDF chunker using pypdf with line-wrap reflow."""
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
+import logging
+import re
+import warnings
 from pathlib import Path
 
 from pypdf import PdfReader
 
 from src.chunking.types import Chunk
+
+_LIST_ITEM_RE = re.compile(r"^(?:[-*•▪◦‣–—]\s+|\(?\d+[.)]\s+|[A-Za-z][.)]\s+)")
+_HEADING_LIKE_RE = re.compile(
+    r"^(?:(?:\d+\.)+\s+\S+|(?:Chapter|Section|Part|Appendix)\s+\d+|\S.{0,60}:)$"
+)
+_SENTENCE_END_CHARS = frozenset(".!?。！？;；")
+
+
+def _is_cjk_char(ch: str) -> bool:
+    return "\u4e00" <= ch <= "\u9fff" or "\u3000" <= ch <= "\u303f" or "\uff00" <= ch <= "\uffef"
+
+
+def reflow_pdf_text(raw: str) -> str:
+    """Rejoin hard-wrapped PDF lines into clean paragraphs while preserving structure.
+
+    Handles:
+    - De-hyphenating split English words across line breaks (inter-\nception -> interception).
+    - Rejoining wrapped Latin lines with a single space and CJK lines without spurious spaces.
+    - Preserving blank lines, bullet/numbered list items, and standalone headings.
+    """
+    normalized = raw.replace("\r\n", "\n").replace("\r", "\n")
+    raw_lines = normalized.split("\n")
+
+    paragraphs: list[str] = []
+    buf: list[str] = []
+
+    def _flush() -> None:
+        if not buf:
+            return
+        merged = buf[0]
+        for nxt in buf[1:]:
+            if merged.endswith("-") and len(merged) >= 2 and merged[-2].isalpha() and nxt and nxt[0].islower():
+                merged = merged[:-1] + nxt
+            elif merged and nxt and (_is_cjk_char(merged[-1]) or _is_cjk_char(nxt[0])):
+                merged = merged + nxt
+            else:
+                merged = merged + " " + nxt
+        paragraphs.append(merged)
+        buf.clear()
+
+    for line in raw_lines:
+        stripped = re.sub(r"[ \t]+", " ", line).strip()
+        if not stripped:
+            _flush()
+            continue
+
+        if _LIST_ITEM_RE.match(stripped):
+            _flush()
+            buf.append(stripped)
+            continue
+
+        if not buf:
+            buf.append(stripped)
+            if _HEADING_LIKE_RE.match(stripped) and not stripped.endswith(tuple(_SENTENCE_END_CHARS)):
+                _flush()
+            continue
+
+        prev = buf[-1]
+        if (
+            len(buf) == 1
+            and len(prev) <= 64
+            and prev[-1] not in _SENTENCE_END_CHARS
+            and prev[-1] not in ",，、;:"
+            and _HEADING_LIKE_RE.match(prev)
+        ):
+            _flush()
+            buf.append(stripped)
+            continue
+
+        if prev[-1] in _SENTENCE_END_CHARS and _HEADING_LIKE_RE.match(stripped):
+            _flush()
+            buf.append(stripped)
+            continue
+
+        buf.append(stripped)
+
+    _flush()
+    return "\n\n".join(paragraphs)
 
 
 def _split_paragraphs_with_overlap(
@@ -48,6 +131,22 @@ def _split_paragraphs_with_overlap(
     return parts
 
 
+@contextlib.contextmanager
+def _silence_pypdf_noise():
+    """Suppress pypdf's noisy logger and stderr warnings on malformed/corrupt PDFs."""
+    pypdf_logger = logging.getLogger("pypdf")
+    prev_level = pypdf_logger.level
+    pypdf_logger.setLevel(logging.CRITICAL)
+    stderr_buf = io.StringIO()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with contextlib.redirect_stderr(stderr_buf):
+            try:
+                yield
+            finally:
+                pypdf_logger.setLevel(prev_level)
+
+
 def split_pdf_file(
     path: Path,
     *,
@@ -58,8 +157,9 @@ def split_pdf_file(
 ) -> list[Chunk]:
     """Extract text from each page of a PDF and produce page-attributed chunks."""
     try:
-        reader = PdfReader(str(path))
-        pages = list(reader.pages)
+        with _silence_pypdf_noise():
+            reader = PdfReader(str(path))
+            pages = list(reader.pages)
     except Exception as exc:
         raise ValueError(f"Unreadable or corrupt PDF ({path.name}): {exc}") from exc
 
@@ -70,12 +170,16 @@ def split_pdf_file(
 
     for page_num, page in enumerate(pages, start=1):
         try:
-            raw = (page.extract_text() or "").strip()
+            with _silence_pypdf_noise():
+                raw = (page.extract_text() or "").strip()
         except Exception:
             continue
         if not raw:
             continue
-        parts = _split_paragraphs_with_overlap(raw, max_chars=limit, overlap_chars=overlap_chars)
+        reflowed = reflow_pdf_text(raw)
+        if not reflowed:
+            continue
+        parts = _split_paragraphs_with_overlap(reflowed, max_chars=limit, overlap_chars=overlap_chars)
         for part_idx, part in enumerate(parts, start=1):
             suffix = f"-p{part_idx}" if len(parts) > 1 else ""
             chunk_id = f"{stem}-page-{page_num}{suffix}"

@@ -17,6 +17,7 @@ from src.chunking.types import Chunk
 from src.embeddings.protocol import EmbeddingProvider
 from src.index.corpus import ChunkIndex
 from src.ingest.pipeline import (
+    EncodingWarning,
     SkippedFile,
     compute_file_sha256,
     ingest_file,
@@ -71,6 +72,7 @@ class SyncStats:
     elapsed_ms: float
     rebuilt_all: bool = False
     skipped_files: tuple[SkippedFile, ...] = ()
+    encoding_warnings: tuple[EncodingWarning, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -249,6 +251,7 @@ class PersistentIndexStore:
             unchanged = 0
             removed = len(set(existing_docs) - set(disk_rel_to_path))
             skipped: list[SkippedFile] = []
+            encoding_warnings: list[EncodingWarning] = []
 
             now_iso = datetime.now(timezone.utc).isoformat()
             new_doc_rows: list[tuple[str, str, str, float, str, str, int, str]] = []
@@ -313,6 +316,8 @@ class PersistentIndexStore:
                     skipped.append(SkippedFile(rel_path=rel_path, reason=reason))
                     continue
 
+                if doc.encoding_warning:
+                    encoding_warnings.append(EncodingWarning(rel_path=rel_path, warning=doc.encoding_warning))
                 if prev_sha is None:
                     added += 1
                 else:
@@ -398,6 +403,9 @@ class PersistentIndexStore:
                 "skipped_files_json": json.dumps(
                     [{"rel_path": s.rel_path, "reason": s.reason} for s in skipped]
                 ),
+                "encoding_warnings_json": json.dumps(
+                    [{"rel_path": w.rel_path, "warning": w.warning} for w in encoding_warnings]
+                ),
             }
             conn.executemany(
                 "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
@@ -426,6 +434,7 @@ class PersistentIndexStore:
             elapsed_ms=elapsed_ms,
             rebuilt_all=model_changed,
             skipped_files=tuple(skipped),
+            encoding_warnings=tuple(encoding_warnings),
         )
 
     def load_index(self, *, embedding_provider: EmbeddingProvider | None = None) -> ChunkIndex:

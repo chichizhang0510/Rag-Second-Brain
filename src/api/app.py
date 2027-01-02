@@ -19,6 +19,8 @@ from src.embeddings.factory import create_embedding_provider
 from src.embeddings.protocol import EmbeddingProvider
 from src.index.corpus import ChunkIndex
 from src.index.store import PersistentIndexStore
+from src.ingest.pipeline import SUPPORTED_EXTENSIONS, count_unsupported_files
+from src.ingest.text_loader import read_text_with_encoding
 from src.llm_client.exceptions import LLMClientError, LLMConfigurationError
 from src.llm_client.factory import create_llm_provider
 from src.llm_client.local_extractive import LocalExtractiveLLM
@@ -129,6 +131,11 @@ class SkippedFileOut(BaseModel):
     reason: str
 
 
+class EncodingWarningOut(BaseModel):
+    rel_path: str
+    warning: str
+
+
 class IngestRequest(BaseModel):
     force_rebuild: bool = False
 
@@ -144,6 +151,7 @@ class IngestResponse(BaseModel):
     elapsed_ms: float
     rebuilt_all: bool
     skipped_files: list[SkippedFileOut] = Field(default_factory=list)
+    encoding_warnings: list[EncodingWarningOut] = Field(default_factory=list)
 
 
 class AppState:
@@ -198,6 +206,10 @@ class AppState:
             skipped_files=[
                 SkippedFileOut(rel_path=s.rel_path, reason=s.reason)
                 for s in stats.skipped_files
+            ],
+            encoding_warnings=[
+                EncodingWarningOut(rel_path=w.rel_path, warning=w.warning)
+                for w in stats.encoding_warnings
             ],
         )
 
@@ -275,6 +287,22 @@ def create_app(
                 skipped_files = json.loads(raw_skipped)
             except Exception:
                 skipped_files = []
+        encoding_warnings: list[dict[str, str]] = []
+        raw_enc_warn = meta.get("encoding_warnings_json")
+        if raw_enc_warn:
+            try:
+                encoding_warnings = json.loads(raw_enc_warn)
+            except Exception:
+                encoding_warnings = []
+        unsupported_count = count_unsupported_files(state.kb_dir)
+        is_empty = len(state.index) == 0
+        empty_reason = ""
+        if is_empty:
+            exts = ", ".join(sorted(SUPPORTED_EXTENSIONS))
+            if unsupported_count > 0:
+                empty_reason = f"Index is empty: found {unsupported_count} unsupported file(s), but no supported files ({exts}) in {state.kb_dir.name}."
+            else:
+                empty_reason = f"Index is empty: no supported files ({exts}) found in {state.kb_dir.name}."
         return {
             "kb_dir": str(state.kb_dir),
             "kb_name": state.kb_dir.name,
@@ -285,6 +313,9 @@ def create_app(
             "file_types": file_types,
             "tags": all_tags,
             "skipped_files": skipped_files,
+            "encoding_warnings": encoding_warnings,
+            "is_empty": is_empty,
+            "empty_reason": empty_reason,
             "staleness": {
                 "is_stale": stale.is_stale,
                 "added_count": stale.added_count,
@@ -323,8 +354,8 @@ def create_app(
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
             content = "\n\n".join(f"--- Page {c.page} ---\n{c.text}" for c in chunks)
             return {"rel_path": rel_path, "file_type": "pdf", "content": content[:24000]}
-        text = candidate.read_text(encoding="utf-8", errors="replace")
-        return {"rel_path": rel_path, "file_type": suffix.lstrip(".") or "txt", "content": text[:24000]}
+        text, enc_warning = read_text_with_encoding(candidate)
+        return {"rel_path": rel_path, "file_type": suffix.lstrip(".") or "txt", "content": text[:24000], "encoding_warning": enc_warning}
 
     @app.get("/api/eval")
     def get_eval_results() -> dict[str, object]:
