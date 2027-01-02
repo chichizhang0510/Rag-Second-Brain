@@ -269,3 +269,70 @@ def generate_verified_corpus_suggestions(
             break
 
     return verified
+
+
+def generate_verified_store_suggestions(
+    pipeline: object,
+    store: object,
+    *,
+    limit: int = 3,
+) -> list[dict[str, str]]:
+    """Derive natural-language questions from SQLiteHybridIndexStore and verify via RagPipeline."""
+    from src.index.hybrid_store import SQLiteHybridIndexStore
+    from src.pipeline import RagPipeline
+
+    if not isinstance(store, SQLiteHybridIndexStore) or not isinstance(pipeline, RagPipeline):
+        return []
+    records = store.list_chunks(limit=400)
+    if not records:
+        return []
+
+    seen_topics: set[str] = set()
+    by_doc: dict[str, list[tuple[str, str, str, str]]] = {}
+    for rec in records:
+        text = rec.text.strip()
+        min_len = 35 if _has_cjk(text) else 80
+        if len(text) < min_len:
+            continue
+        heading = _clean_heading_for_chip(rec.heading_path or "")
+        if not _is_good_chip_heading(heading):
+            continue
+        low = heading.lower()
+        if low in seen_topics:
+            continue
+        seen_topics.add(low)
+        lbl, q = _formulate_natural_question(heading, text)
+        by_doc.setdefault(rec.rel_path, []).append((lbl, q, rec.rel_path, rec.heading_path or heading))
+
+    candidates: list[tuple[str, str, str, str]] = []
+    doc_lists = list(by_doc.values())
+    idx = 0
+    max_candidates = limit * 4
+    while len(candidates) < max_candidates:
+        added_any = False
+        for items in doc_lists:
+            if idx < len(items):
+                candidates.append(items[idx])
+                added_any = True
+                if len(candidates) >= max_candidates:
+                    break
+        if not added_any:
+            break
+        idx += 1
+
+    verified: list[dict[str, str]] = []
+    for lbl, q, expected_rel_path, _expected_heading in candidates:
+        try:
+            res = pipeline.query(q, top_k=5, llm_backend="local")
+        except Exception:
+            continue
+        if res.grounded.abstained or not res.grounded.citations:
+            continue
+        cited_paths = {str(c.get("rel_path", "")) for c in res.grounded.citations}
+        if expected_rel_path not in cited_paths:
+            continue
+        verified.append({"label": lbl, "query": q})
+        if len(verified) >= limit:
+            break
+
+    return verified

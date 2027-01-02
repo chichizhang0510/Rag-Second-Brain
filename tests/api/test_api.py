@@ -144,6 +144,7 @@ def test_api_query_exposes_grounded_answer_contract_and_sse_stream(tmp_path: Pat
     assert stream_resp.status_code == 200
     assert "text/event-stream" in stream_resp.headers["content-type"]
     raw = stream_resp.text
+    assert "event: stage" in stream_resp.text
     assert "event: meta" in raw
     assert "event: delta" in raw
     assert "event: done" in raw
@@ -156,7 +157,7 @@ def test_api_query_rejects_excessively_long_question(tmp_path: Path) -> None:
     app = create_app(kb_dir=kb, index_dir=tmp_path / ".idx", embedding_provider=HashEmbeddingProvider(dim=64))
     client = TestClient(app)
     resp = client.post("/api/query", json={"question": "why " * 400 + "epoll?"})
-    assert resp.status_code == 422
+    assert resp.status_code == 400
 
 
 def test_benchmark_format_uses_consistent_half_up_rounding() -> None:
