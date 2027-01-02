@@ -64,6 +64,7 @@ class BM25Retriever:
                     file_type=c.file_type,
                     tags=c.tags,
                     page=c.page,
+                    rel_path=c.rel_path,
                 )
             )
         return hits

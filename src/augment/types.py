@@ -25,3 +25,4 @@ class Citation:
     heading_path: str
     start_line: int = 0
     end_line: int = 0
+    rel_path: str = ""

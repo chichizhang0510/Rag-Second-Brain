@@ -59,6 +59,7 @@ class CrossEncoderReranker:
                     file_type=hit.file_type,
                     tags=hit.tags,
                     page=hit.page,
+                    rel_path=hit.rel_path,
                 )
             )
         scored.sort(key=lambda h: h.score, reverse=True)

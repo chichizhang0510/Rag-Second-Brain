@@ -26,7 +26,8 @@ class RetrievalFilter:
 
     def matches(self, chunk: Chunk) -> bool:
         if self.source_contains:
-            if self.source_contains.lower() not in chunk.source.lower():
+            needle = self.source_contains.lower()
+            if needle not in chunk.source.lower() and needle not in chunk.rel_path.lower():
                 return False
         if self.file_types:
             allowed = {ft.lower().lstrip(".") for ft in self.file_types}
@@ -77,3 +78,4 @@ class RetrievalHit:
     file_type: str = "md"
     tags: tuple[str, ...] = ()
     page: int | None = None
+    rel_path: str = ""

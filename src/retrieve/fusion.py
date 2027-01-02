@@ -54,6 +54,7 @@ def reciprocal_rank_fusion(
                 file_type=hit.file_type,
                 tags=hit.tags,
                 page=hit.page,
+                rel_path=hit.rel_path,
             )
         )
     return out

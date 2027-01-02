@@ -57,14 +57,22 @@ def split_pdf_file(
     content_hash: str = "",
 ) -> list[Chunk]:
     """Extract text from each page of a PDF and produce page-attributed chunks."""
-    reader = PdfReader(str(path))
+    try:
+        reader = PdfReader(str(path))
+        pages = list(reader.pages)
+    except Exception as exc:
+        raise ValueError(f"Unreadable or corrupt PDF ({path.name}): {exc}") from exc
+
     source = path.name
     stem = path.stem
     limit = max_chunk_chars if max_chunk_chars and max_chunk_chars > 0 else 1800
     chunks: list[Chunk] = []
 
-    for page_num, page in enumerate(reader.pages, start=1):
-        raw = (page.extract_text() or "").strip()
+    for page_num, page in enumerate(pages, start=1):
+        try:
+            raw = (page.extract_text() or "").strip()
+        except Exception:
+            continue
         if not raw:
             continue
         parts = _split_paragraphs_with_overlap(raw, max_chars=limit, overlap_chars=overlap_chars)
