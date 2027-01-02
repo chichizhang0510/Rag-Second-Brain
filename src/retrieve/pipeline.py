@@ -210,3 +210,74 @@ def retrieve_from_directory(
         embedding_provider=provider,
         reranker=reranker,
     )
+
+
+def candidate_to_retrieval_hit(candidate: object) -> RetrievalHit:
+    """Convert a Track B RetrievedCandidate into a legacy RetrievalHit for seamless integration."""
+    from src.index.hybrid_store import RetrievedCandidate
+
+    if not isinstance(candidate, RetrievedCandidate):
+        raise TypeError(f"Expected RetrievedCandidate, got {type(candidate).__name__}")
+    rec = candidate.chunk
+    heading = rec.heading_path.split(">")[-1].strip() if ">" in rec.heading_path else rec.heading_path
+    return RetrievalHit(
+        chunk_id=rec.chunk_id,
+        source=rec.rel_path,
+        heading=heading,
+        heading_path=rec.heading_path,
+        text=rec.text,
+        score=float(candidate.score),
+        start_line=rec.start_line,
+        end_line=rec.end_line,
+        channels=candidate.channels,
+        file_type=rec.file_type,
+        tags=rec.tags,
+        page=rec.page_number,
+        rel_path=rec.rel_path,
+    )
+
+
+def retrieve_from_hybrid_store(
+    query: str,
+    store: object,
+    config: RetrievalConfig | None = None,
+    *,
+    reranker: CrossEncoderReranker | None = None,
+    filters: dict[str, object] | None = None,
+) -> list[RetrievalHit]:
+    """Retrieve from a persistent SQLiteHybridIndexStore behind the v2 flag."""
+    from typing import Literal
+
+    from src.index.hybrid_store import SQLiteHybridIndexStore
+
+    if not isinstance(store, SQLiteHybridIndexStore):
+        raise TypeError(f"Expected SQLiteHybridIndexStore, got {type(store).__name__}")
+    cfg = config or RetrievalConfig()
+    raw_mode = cfg.mode.lower()
+    mode: Literal["hybrid", "dense", "bm25"] = (
+        raw_mode if raw_mode in {"hybrid", "dense", "bm25"} else "hybrid"  # type: ignore[assignment]
+    )
+    merged_filters: dict[str, object] = dict(filters or {})
+    if cfg.filter is not None and not cfg.filter.is_empty():
+        if cfg.filter.source_contains:
+            merged_filters.setdefault("source_contains", cfg.filter.source_contains)
+        if cfg.filter.file_types:
+            merged_filters.setdefault("file_types", list(cfg.filter.file_types))
+        if cfg.filter.heading_contains:
+            merged_filters.setdefault("heading_contains", cfg.filter.heading_contains)
+        if cfg.filter.tags:
+            merged_filters.setdefault("tags", list(cfg.filter.tags))
+
+    pool_k = max(cfg.top_k, min(16, cfg.fusion_k)) if cfg.enable_rerank else cfg.top_k
+    candidates = store.search_hybrid(
+        query,
+        top_k=pool_k,
+        filters=merged_filters or None,
+        mode=mode,
+    )
+    if cfg.enable_rerank and candidates:
+        active_reranker = reranker or CrossEncoderReranker(model_name=cfg.rerank_model)
+        candidates = active_reranker.rerank_candidates(query, candidates, top_k=cfg.top_k)
+    else:
+        candidates = candidates[: cfg.top_k]
+    return [candidate_to_retrieval_hit(c) for c in candidates]

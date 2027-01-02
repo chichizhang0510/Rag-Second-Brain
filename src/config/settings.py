@@ -51,11 +51,14 @@ class RagSettings:
     ollama_model: str = ""
 
     # Embedding settings
-    embedding_provider: str = "fastembed"  # fastembed | hash | openai
+    embedding_provider: str = "fastembed"  # bge-m3 | qwen3 | fastembed | hash | openai
     embedding_model: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
     embedding_dim: int = 384
+    embedding_output_dim: int | None = None
+    use_sparse_embeddings: bool = False
 
     # Retrieval & rerank settings
+    use_hybrid_store: bool = False
     retriever_mode: str = "hybrid"  # bm25 | dense | hybrid
     top_k: int = 5
     fusion_k: int = 20
@@ -63,6 +66,8 @@ class RagSettings:
     enable_rerank: bool = False
     rerank_backend: str = "cross-encoder"  # cross-encoder | lexical
     rerank_model: str = "BAAI/bge-reranker-v2-m3-int8"
+    rerank_max_candidates: int = 16
+    rerank_max_tokens: int = 512
     min_relevance_score: float = 0.0
 
     # Ingestion, parsing & chunking
@@ -118,6 +123,9 @@ def get_settings(*, repo_root: Path | None = None, reload: bool = False) -> RagS
         embedding_provider=_env_str("RAG_EMBEDDING_PROVIDER", "fastembed").lower(),
         embedding_model=_env_str("RAG_EMBEDDING_MODEL", "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"),
         embedding_dim=_env_int("RAG_EMBEDDING_DIM", 384),
+        embedding_output_dim=(int(v) if (v := _env_str("RAG_EMBEDDING_OUTPUT_DIM")) else None),
+        use_sparse_embeddings=_env_bool("RAG_USE_SPARSE_EMBEDDINGS", False),
+        use_hybrid_store=_env_bool("RAG_USE_HYBRID_STORE", False),
         retriever_mode=_env_str("RAG_RETRIEVER_MODE", "hybrid").lower(),
         top_k=_env_int("RAG_TOP_K", 5),
         fusion_k=_env_int("RAG_FUSION_K", 20),
@@ -125,6 +133,8 @@ def get_settings(*, repo_root: Path | None = None, reload: bool = False) -> RagS
         enable_rerank=_env_bool("RAG_ENABLE_RERANK", False),
         rerank_backend=_env_str("RAG_RERANK_BACKEND", "cross-encoder").lower(),
         rerank_model=_env_str("RAG_RERANK_MODEL", "BAAI/bge-reranker-v2-m3-int8"),
+        rerank_max_candidates=_env_int("RAG_RERANK_MAX_CANDIDATES", 16),
+        rerank_max_tokens=_env_int("RAG_RERANK_MAX_TOKENS", 512),
         min_relevance_score=_env_float("RAG_MIN_RELEVANCE_SCORE", 0.0),
         language=_env_str("RAG_LANGUAGE", "en"),
         pdf_parser=_env_str("RAG_PDF_PARSER", "pymupdf4llm").lower(),
