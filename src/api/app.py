@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from src.api.suggestions import (
@@ -26,8 +28,10 @@ from src.augment.citations import renumber_citations, verify_citations
 from src.augment.sanitize import clean_text_for_display
 from src.augment.types import AugmentOptions
 from src.config.settings import RagSettings, get_settings
+from src.contracts import GroundedAnswer
 from src.embeddings.factory import create_embedding_provider
 from src.embeddings.protocol import EmbeddingProvider
+from src.evaluation.benchmark_format import enrich_benchmark_results
 from src.index.corpus import ChunkIndex
 from src.index.store import PersistentIndexStore
 from src.ingest.pipeline import SUPPORTED_EXTENSIONS, count_unsupported_files
@@ -53,6 +57,14 @@ _FAVICON_SVG = (
     '<path d="M10 22h12" stroke="#e8ecf4" stroke-width="2.2" stroke-linecap="round"/>'
     "</svg>"
 )
+
+
+def _default_answer_mode(settings: RagSettings) -> str:
+    if settings.openai_api_key:
+        return "openai"
+    if settings.ollama_model:
+        return "ollama"
+    return "extractive"
 
 
 def _has_cjk(text: str) -> bool:
@@ -145,7 +157,7 @@ def _compute_true_relevance_labels(
 
 
 class QueryRequest(BaseModel):
-    question: str = Field(..., min_length=1)
+    question: str = Field(..., min_length=1, max_length=1000)
     query: str | None = None
     mode: str = Field(default="hybrid", pattern="^(bm25|dense|hybrid)$")
     top_k: int = Field(default=5, ge=1, le=20)
@@ -205,17 +217,45 @@ class QueryResponse(BaseModel):
     resolved_question: str | None = None
     answer: str
     llm_backend: str
+    mode_used: Literal["ollama", "extractive"] = "extractive"
     mode: str
     reranked: bool
     grounded: bool
     evidence_strength: str
+    evidence_level: Literal["high", "medium", "abstain"] = "abstain"
     citation_precision: float
     abstained: bool
     cited_indices: list[int]
+    sentence_attribution: list[float] = Field(default_factory=list)
+    sub_query_coverage: dict[str, bool] = Field(default_factory=dict)
+    latency_ms: dict[str, float] = Field(default_factory=dict)
     retrieval_ms: float
     generation_ms: float
     total_ms: float
     citations: list[CitationOut]
+
+
+def to_grounded_answer(resp: QueryResponse) -> GroundedAnswer:
+    """Project a QueryResponse onto the shared GroundedAnswer contract."""
+    return GroundedAnswer(
+        answer=resp.answer,
+        abstained=resp.abstained,
+        evidence_level=resp.evidence_level,
+        mode_used=resp.mode_used,
+        citations=tuple(
+            {
+                "index": c.index,
+                "rel_path": c.rel_path,
+                "heading_path": c.heading_path,
+                "snippet": c.snippet,
+                "score": c.score,
+            }
+            for c in resp.citations
+        ),
+        sentence_attribution=tuple(resp.sentence_attribution),
+        sub_query_coverage=dict(resp.sub_query_coverage),
+        latency_ms=dict(resp.latency_ms),
+    )
 
 
 class SkippedFileOut(BaseModel):
@@ -365,6 +405,8 @@ def create_app(
             "chunks": len(state.index),
             "embedding_model": state.embedding_model_id,
             "kb_dir": str(state.kb_dir),
+            "answer_mode": _default_answer_mode(state.settings),
+            "ollama_model": state.settings.ollama_model or "",
         }
 
     @app.get("/api/stats")
@@ -422,6 +464,8 @@ def create_app(
             "kb_name": state.kb_dir.name,
             "index_dir": str(state.store.index_dir),
             "embedding_model": state.embedding_model_id,
+            "answer_mode": _default_answer_mode(state.settings),
+            "ollama_model": state.settings.ollama_model or "",
             "total_documents": len(docs),
             "total_chunks": len(state.index),
             "file_types": file_types,
@@ -482,7 +526,7 @@ def create_app(
             data = json.loads(eval_path.read_text(encoding="utf-8"))
         except Exception:
             return {"available": False, "results": []}
-        return {"available": True, "results": data}
+        return {"available": True, "results": enrich_benchmark_results(data) if isinstance(data, list) else data}
 
     @app.post("/api/ingest", response_model=IngestResponse)
     def ingest(req: IngestRequest) -> IngestResponse:
@@ -654,22 +698,73 @@ def create_app(
                 )
             )
 
+        mode_used: Literal["ollama", "extractive"] = "ollama" if backend_name == "ollama" else "extractive"
+        if ver.is_abstention:
+            evidence_level: Literal["high", "medium", "abstain"] = "abstain"
+        elif strength == "high":
+            evidence_level = "high"
+        else:
+            evidence_level = "medium"
+        sub_query_key = (resolved_q or req.question).strip()
+        sub_query_coverage = {sub_query_key: not ver.is_abstention} if sub_query_key else {}
+        latency_breakdown = {
+            "query_plan": 0.0,
+            "retrieve": round(retrieval_ms, 2),
+            "rerank": 0.0,
+            "generate": round(generation_ms, 2),
+            "verify": round(max(0.0, total_ms - retrieval_ms - generation_ms), 2),
+        }
+
         return QueryResponse(
             question=req.question,
             resolved_question=resolved_q,
             answer=answer,
             llm_backend=backend_name,
+            mode_used=mode_used,
             mode=req.mode,
             reranked=req.enable_rerank,
             grounded=(ver.grounded and not ver.is_abstention and strength != "low"),
             evidence_strength=strength,
+            evidence_level=evidence_level,
             citation_precision=round(ver.citation_precision, 3),
             abstained=ver.is_abstention,
             cited_indices=sorted(cited_set),
+            sentence_attribution=[],
+            sub_query_coverage=sub_query_coverage,
+            latency_ms=latency_breakdown,
             retrieval_ms=round(retrieval_ms, 2),
             generation_ms=round(generation_ms, 2),
             total_ms=round(total_ms, 2),
             citations=citation_outs,
+        )
+
+    @app.post("/api/query/stream")
+    def query_stream(req: QueryRequest) -> StreamingResponse:
+        """SSE streaming endpoint emitting meta, delta, and GroundedAnswer-aligned done events."""
+        def _event_stream() -> Iterator[str]:
+            try:
+                resp = query(req)
+                meta_payload = {
+                    "mode_used": resp.mode_used,
+                    "llm_backend": resp.llm_backend,
+                    "resolved_question": resp.resolved_question,
+                    "evidence_level": resp.evidence_level,
+                }
+                yield f"event: meta\ndata: {json.dumps(meta_payload, ensure_ascii=False)}\n\n"
+                text = resp.answer
+                chunk_size = 48
+                for i in range(0, len(text), chunk_size):
+                    yield f"event: delta\ndata: {json.dumps({'text': text[i:i + chunk_size]}, ensure_ascii=False)}\n\n"
+                yield f"event: done\ndata: {resp.model_dump_json()}\n\n"
+            except HTTPException as exc:
+                yield f"event: error\ndata: {json.dumps({'detail': str(exc.detail), 'status_code': exc.status_code}, ensure_ascii=False)}\n\n"
+            except Exception as exc:
+                yield f"event: error\ndata: {json.dumps({'detail': str(exc), 'status_code': 500}, ensure_ascii=False)}\n\n"
+
+        return StreamingResponse(
+            _event_stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
     return app
