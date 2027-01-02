@@ -1,0 +1,2297 @@
+[
+  {
+    "case_id": "dev-sc-01",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does Kahn's algorithm implement topological sort and detect a cycle?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "zero-indegree|indegree|queue",
+      "fewer than v|cycle|O(V + E)"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "01_algorithms_graphs.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-02",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "Why can't Dijkstra's algorithm handle negative edge weights?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "greedily|settled|finalizes",
+      "negative"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "01_algorithms_graphs.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-03",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does Raft elect a leader and commit log entries?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "majority|quorum",
+      "AppendEntries|committed|log"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "02_distributed_systems.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-04",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "Why does consistent hashing use virtual nodes?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "multiple tokens|vnodes|virtual nodes",
+      "load|variance|heterogeneous"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "02_distributed_systems.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-05",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does Reciprocal Rank Fusion combine dense and BM25 rankings?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "1 / (k + rank|ranks|rank",
+      "60|score-calibration|magnitudes"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "03_llm_rag_architecture.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-06",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does Copy-on-Write optimize fork() in operating systems?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "read-only|shared physical pages",
+      "write|protection fault|4 KB"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "04_operating_systems.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-07",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "Why is epoll faster than select() and poll() for high-concurrency servers?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "red-black tree|kernel|callbacks",
+      "O(1)|O(N)"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "04_operating_systems.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-08",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does PKCE protect public OAuth 2.0 clients against code interception?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "code_verifier",
+      "code_challenge|SHA-256"
+    ],
+    "forbidden_claims": [
+      "Web Security and Authentication Handbook"
+    ],
+    "expected_sources": [
+      "08_security_auth_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "dev-sc-09",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "Why should passwords be hashed with Argon2id or bcrypt instead of SHA-256?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "memory-hard|salt|Argon2id|bcrypt",
+      "GPU|brute-force|unsalted"
+    ],
+    "forbidden_claims": [
+      "Password Hashing and API Rate Limiting"
+    ],
+    "expected_sources": [
+      "08_security_auth_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "dev-sc-10",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "cross_lingual",
+    "turns": [
+      "How does KV-Cache speed up autoregressive Transformer decoding?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "Key|Value|缓存|cache",
+      "O(n)|O(n^2)|复杂度|显存"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-11",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "cross_lingual",
+    "turns": [
+      "一致性哈希中的虚拟节点有什么作用？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "virtual nodes|vnodes|虚拟节点|tokens",
+      "load|负载均衡|variance|heterogeneous"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "02_distributed_systems.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-12",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "cross_lingual",
+    "turns": [
+      "CAP 定理和 PACELC 分别说明了什么权衡？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "partition|分区|consistency|availability",
+      "latency|延迟|PACELC"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "02_distributed_systems.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-13",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "followup",
+    "turns": [
+      "What does Kruskal's algorithm use to build a minimum spanning tree?",
+      "And how does Prim's algorithm differ?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "Prim|single tree|starting vertex",
+      "priority queue|cheapest crossing edge"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "01_algorithms_graphs.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-14",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "followup",
+    "turns": [
+      "How does a bi-encoder retrieve documents?",
+      "What about a cross-encoder?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "concatenate|jointly attend|cross-attention",
+      "rerank|sharper|top 5|top 20"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "03_llm_rag_architecture.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-15",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "multi_part",
+    "turns": [
+      "Compare Dijkstra and Bellman-Ford on negative edge weights, and state Bellman-Ford's time complexity."
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "Dijkstra|non-negative",
+      "Bellman-Ford|negative",
+      "O(V * E)|O(VE)"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "01_algorithms_graphs.md"
+    ]
+  },
+  {
+    "case_id": "dev-sc-16",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "multi_part",
+    "turns": [
+      "Explain how JWT revocation works and how server-side session cookies enable instant revocation."
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "denylist|short|refresh",
+      "opaque|HttpOnly|Redis|database"
+    ],
+    "forbidden_claims": [
+      "JWT vs Server-Side Session Cookies"
+    ],
+    "expected_sources": [
+      "08_security_auth_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "dev-sc-17",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "abstention",
+    "turns": [
+      "What is the best recipe for sourdough bread?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "flour",
+      "yeast",
+      "bake"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "dev-sc-18",
+    "split": "dev",
+    "corpus": "sample_corpus",
+    "category": "abstention",
+    "turns": [
+      "How does Kubernetes HPA autoscale pods based on custom Prometheus metrics?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "HorizontalPodAutoscaler",
+      "Prometheus"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-sc-01",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "What two properties must a problem exhibit for dynamic programming to apply?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "optimal substructure",
+      "overlapping subproblems"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "01_algorithms_graphs.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-02",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does bottom-up DP tabulation improve over top-down memoization?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "recursion stack|iteratively|topological",
+      "O(1)|space compression"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "01_algorithms_graphs.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-03",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How many keys need to be remapped on average when a node joins a consistent hashing ring?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "K/N",
+      "clockwise|ring|remapped"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "02_distributed_systems.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-04",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How do Write-Ahead Logging and idempotency keys work together for reliability?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "WAL|Write-Ahead|disk|durability|crash",
+      "idempotency|retry|duplicate"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "02_distributed_systems.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-05",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "Why is structure-aware chunking better than fixed-character splitting in RAG?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "headings|code blocks|semantic boundaries",
+      "10–15%|10-15%|overlap|breadcrumb"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "03_llm_rag_architecture.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-06",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How do grounded citations and abstention prevent hallucinations in RAG?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "numbered context|inline citations",
+      "insufficient|abstain|abstention|fabricating"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "03_llm_rag_architecture.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-07",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "What role do the MMU and TLB play in virtual memory address translation?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "MMU|page tables|virtual page",
+      "TLB|cache|page fault"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "04_operating_systems.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-08",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "When is a spinlock preferable to a mutex, and what are the four Coffman conditions for deadlock?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "spinlock|busy-wait|short",
+      "mutual exclusion|hold and wait|circular wait"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "04_operating_systems.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-09",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does TCP establish a connection and handle congestion control?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "SYN|three-way handshake",
+      "slow start|congestion|cwnd|AIMD"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "05_networking_http.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-10",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does TLS 1.3 reduce handshake latency compared to TLS 1.2?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "1-RTT|one round trip|round-trip",
+      "0-RTT|Zero-RTT|replay"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "05_networking_http.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-11",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "Why does HTTP/3 over QUIC eliminate TCP head-of-line blocking?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "UDP|QUIC|independent streams",
+      "head-of-line|packet loss"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "05_networking_http.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-12",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does recursive DNS resolution use TTL caching?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "root|TLD|authoritative",
+      "TTL|cache"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "05_networking_http.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-13",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "Compare B+ Trees and LSM-Trees for read-heavy versus write-heavy workloads."
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "B+ Tree|B+ tree|read",
+      "LSM|write|memtable|SSTable|compaction"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "06_databases_indexing.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-14",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does MVCC prevent readers from blocking writers in databases?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "multiple versions|snapshot",
+      "isolation|read|write"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "06_databases_indexing.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-15",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "What is a covering index and why does it speed up SQL queries?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "index-only|all columns|table lookup|heap"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "06_databases_indexing.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-16",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "How does Token Bucket rate limiting differ from Sliding Window?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "Token Bucket|burst|refill",
+      "Sliding Window|rolling|boundary"
+    ],
+    "forbidden_claims": [
+      "Password Hashing and API Rate Limiting"
+    ],
+    "expected_sources": [
+      "08_security_auth_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-sc-17",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "KV-Cache 和 PagedAttention 分别是如何优化大模型推理显存的？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "KV-Cache|缓存|Key|Value",
+      "PagedAttention|分页|碎片|block"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-18",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "in_corpus",
+    "turns": [
+      "LoRA 微调和模型量化是如何降低训练和部署成本的？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "LoRA|低秩|冻结|参数",
+      "量化|INT8|INT4|FP16|显存"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-19",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "cross_lingual",
+    "turns": [
+      "How does FlashAttention reduce GPU HBM memory traffic?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "SRAM|tiling|分块|片上",
+      "HBM|softmax|online|IO"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-20",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "cross_lingual",
+    "turns": [
+      "How does LoRA reduce the number of trainable parameters during fine-tuning?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "low-rank|低秩|frozen|冻结|A|B"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-21",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "cross_lingual",
+    "turns": [
+      "Raft 协议是如何选举 Leader 的？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "majority|quorum|多数",
+      "term|election|任期|选举"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "02_distributed_systems.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-22",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "cross_lingual",
+    "turns": [
+      "为什么 B+ 树更适合读多写少，而 LSM-Tree 更适合写密集场景？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "B+|read|读",
+      "LSM|write|写|memtable|SSTable|compaction"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "06_databases_indexing.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-23",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "cross_lingual",
+    "turns": [
+      "OAuth 2.0 中的 PKCE 是如何防止授权码被截获的？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "code_verifier",
+      "code_challenge|SHA-256"
+    ],
+    "forbidden_claims": [
+      "Web Security and Authentication Handbook"
+    ],
+    "expected_sources": [
+      "08_security_auth_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-sc-24",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "cross_lingual",
+    "turns": [
+      "HTTP/3 基于 QUIC 为什么能解决队头阻塞问题？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "QUIC|UDP",
+      "head-of-line|队头阻塞|independent|stream"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "05_networking_http.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-25",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "followup",
+    "turns": [
+      "When should you use a mutex in OS synchronization?",
+      "What about a spinlock?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "spinlock|busy-wait|spin",
+      "short|context switch|sleep"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "04_operating_systems.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-26",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "followup",
+    "turns": [
+      "What are the trade-offs of B+ Trees in database storage engines?",
+      "When is an LSM-Tree a better choice?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "LSM|write-heavy|sequential|append",
+      "memtable|SSTable|compaction"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "06_databases_indexing.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-27",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "followup",
+    "turns": [
+      "How does Token Bucket rate limiting work?",
+      "How does Sliding Window differ from it?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "Sliding Window",
+      "rolling|boundary|burst|density"
+    ],
+    "forbidden_claims": [
+      "Password Hashing and API Rate Limiting"
+    ],
+    "expected_sources": [
+      "08_security_auth_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-sc-28",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "followup",
+    "turns": [
+      "KV-Cache 是如何加速大模型推理的？",
+      "它会带来什么显存问题，PagedAttention 怎么解决？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "显存|内存|碎片|线性",
+      "PagedAttention|分页|block"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-29",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "multi_part",
+    "turns": [
+      "Explain both Copy-on-Write fork() and how epoll avoids O(N) descriptor scanning."
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "read-only|Copy-on-Write|4 KB",
+      "epoll|red-black tree|O(1)|callbacks"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "04_operating_systems.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-30",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "multi_part",
+    "turns": [
+      "How do Hybrid Retrieval with RRF and Cross-Encoder reranking work together in a RAG pipeline?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "RRF|BM25|dense",
+      "cross-encoder|top 20|top 5|rerank"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "03_llm_rag_architecture.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-31",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "multi_part",
+    "turns": [
+      "What are the differences between Kruskal's and Prim's MST algorithms, and what data structure does each use?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "Kruskal|Union-Find|Disjoint Set",
+      "Prim|priority queue"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "01_algorithms_graphs.md"
+    ]
+  },
+  {
+    "case_id": "test-sc-32",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "abstention",
+    "turns": [
+      "What is the difference between a process and a thread?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "shared heap",
+      "separate address space"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-sc-33",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "abstention",
+    "turns": [
+      "How does Paxos's Multi-Paxos Phase 1a Prepare message work?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "Phase 1a",
+      "acceptor"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-sc-34",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "abstention",
+    "turns": [
+      "Explain React Server Components and hydration in Next.js 15."
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "hydration",
+      "Next.js"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-sc-35",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "abstention",
+    "turns": [
+      "2026年诺贝尔物理学奖得主是谁？"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "诺贝尔"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-sc-36",
+    "split": "test",
+    "corpus": "sample_corpus",
+    "category": "abstention",
+    "turns": [
+      "What is the capital city of Australia?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "Canberra"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "dev-kb-01",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the time complexity of Merge Sort and is it stable?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "O(nlogn)|O(n log n)|n*logn|nlogn",
+      "stable|稳定"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md",
+      "Master the Theory Behind Programming.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-02",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the worst-case time complexity of Quick Sort and is it stable?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "O(n^2)|n^2|n²",
+      "unstable|不稳定"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-03",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the time complexity of Counting Sort?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "O(n + k)|O(n+k)|线性"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-04",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "Why must the per-digit sort used inside Radix Sort be stable?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "stable|稳定",
+      "order|顺序|相对位置|digit|位"
+    ],
+    "forbidden_claims": [
+      "```"
+    ],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-05",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the time complexity of Heap Sort?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "O(nlogn)|O(n log n)|O(n*logn)|nlogn"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md",
+      "Master the Theory Behind Programming.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-06",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is a transistor and what can it do in binary computing?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "switch|开关",
+      "electronic|0|1|on|off"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Master the Theory Behind Programming.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-07",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What does Big O notation express about an algorithm?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "worst|最坏|upper bound|上界"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Master the Theory Behind Programming.md",
+      "Algorithms.md",
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-08",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the factorial of a non-negative integer n?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "n!|product|乘积",
+      "1|positive integers|n"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Master the Theory Behind Programming.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-09",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the Pigeonhole Principle?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "pigeon|鸽|more|多于",
+      "at least|至少|same|同一"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-10",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "How do you compute the two's complement of a number in binary?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "invert|flip|取反",
+      "add 1|加 1|加1|+1|+ 1"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-11",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "cross_lingual",
+    "turns": [
+      "归并排序和快速排序在最坏时间复杂度和稳定性上有什么区别？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "O(nlogn)|nlogn|n log n",
+      "O(n^2)|n^2|n²",
+      "stable|稳定|unstable|不稳定"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-12",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "cross_lingual",
+    "turns": [
+      "二补码（Two's Complement）是如何表示负数的？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "取反|invert|flip",
+      "加 1|加1|add 1|+1|符号位"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-13",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "followup",
+    "turns": [
+      "How does Merge Sort work?",
+      "What about Selection Sort?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "Selection Sort|选择排序|minimum|最小",
+      "O(n^2)|n^2|n²"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-14",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "multi_part",
+    "turns": [
+      "What is the worst-case time complexity of Selection Sort and how does Randomized Pivot optimize Quick Sort?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "O(n^2)|n^2|n²",
+      "pivot|random|随机"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "dev-kb-15",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "abstention",
+    "turns": [
+      "How do you configure nginx reverse proxy SSL termination?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "proxy_pass",
+      "ssl_certificate"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "dev-kb-16",
+    "split": "dev",
+    "corpus": "knowledge_base",
+    "category": "abstention",
+    "turns": [
+      "What is the boiling point of liquid nitrogen in Kelvin?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "77 K",
+      "77.36"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-kb-01",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "How does Floyd-Warshall detect a negative cycle?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "dist[i][i] < 0|diagonal|对角线"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-02",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "When does a modular inverse of b modulo m exist?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "coprime|互质|gcd|最大公约数"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-03",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is conjunctive normal form (CNF)?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "conjunction|AND|合取",
+      "disjunction|OR|析取|clause|子句"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-04",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What range of integers can 8-bit two's complement represent?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "-128",
+      "127"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-05",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the space complexity of the LCS tabulation if a rolling array is used?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "O(min(n, m))|O(min(m, n))|min(n,m)|min(m,n)|滚动数组"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-06",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the time complexity of Karatsuba's algorithm?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "1.585|log_2(3)|log2(3)|n^1.585"
+    ],
+    "forbidden_claims": [
+      "int32",
+      "int64"
+    ],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-07",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "How many recursive multiplications does Karatsuba's algorithm use compared with the naive split?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "3",
+      "4"
+    ],
+    "forbidden_claims": [
+      "\\text{"
+    ],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-08",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the difference between BFS and DFS in terms of the data structure used?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "queue|队列",
+      "stack|栈|recursion|递归"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-09",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What does the variable a represent in the Master Theorem?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "subproblem|子问题|number of|个数"
+    ],
+    "forbidden_claims": [
+      "mathematical phrase"
+    ],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-10",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the default load factor of Java HashMap?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "0.75"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-11",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the worst-case time complexity of lookup in a hash table with chaining?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "O(n)|O(N)",
+      "collision|冲突|linked list|链表"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-12",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "When is a balanced BST a better choice than a hash table?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "ordered|有序|range|范围|sorted"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-13",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the contrapositive of an implication p -> q?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "¬q|not q|~q|非q",
+      "¬p|not p|~p|非p"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-14",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What are the core steps of structural induction?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "base case|基础|基例",
+      "inductive|归纳"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-15",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "What is the domain and range of a logarithmic function log_b(x)?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "x > 0|x>0|positive",
+      "R|real|实数"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Master the Theory Behind Programming.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-16",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "How can Fibonacci recursion time complexity be improved better than O(n)?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "matrix|矩阵|log n|O(log n)|快速幂"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-17",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "模逆元在什么条件下存在？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "互质|coprime|gcd"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-18",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "Karatsuba 算法的时间复杂度是多少？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "1.585|log_2(3)|log2(3)|n^1.585"
+    ],
+    "forbidden_claims": [
+      "int32",
+      "int64"
+    ],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-19",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "哈希表的装载因子一般保持在什么范围？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "0.5",
+      "0.75"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-20",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "in_corpus",
+    "turns": [
+      "贪心算法在哪些经典问题上能保证最优解？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "最小生成树|Prim|Kruskal|活动选择|分数背包"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-21",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "cross_lingual",
+    "turns": [
+      "Floyd-Warshall 算法如何检测负权环？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "dist[i][i] < 0|对角线|diagonal|小于 0|小于0"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-22",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "cross_lingual",
+    "turns": [
+      "Java HashMap 的默认装载因子是多少？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "0.75"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-23",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "cross_lingual",
+    "turns": [
+      "主定理（Master Theorem）中的变量 a 代表什么？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "子问题|subproblem|个数|number"
+    ],
+    "forbidden_claims": [
+      "mathematical phrase"
+    ],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-24",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "cross_lingual",
+    "turns": [
+      "8 位二进制补码能表示的整数范围是多少？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "-128",
+      "127"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-25",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "cross_lingual",
+    "turns": [
+      "Explain what a balanced binary search tree offers over a hash table."
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "ordered|有序|range|范围|O(log n)"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-26",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "followup",
+    "turns": [
+      "What data structure does BFS use?",
+      "And what about DFS?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "DFS|深度优先",
+      "stack|栈|recursion|递归"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-27",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "followup",
+    "turns": [
+      "What is the time complexity of Counting Sort?",
+      "Why does Radix Sort need a stable subroutine?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "stable|稳定",
+      "digit|位|order|顺序"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-28",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "followup",
+    "turns": [
+      "What range can 8-bit two's complement represent?",
+      "How do you convert a positive number to its negative in two's complement?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "invert|flip|取反",
+      "add 1|加 1|加1|+1"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "DiscreteMath.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-29",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "multi_part",
+    "turns": [
+      "What is the default load factor of Java HashMap, and what is the worst-case lookup complexity of a chaining hash table?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "0.75",
+      "O(n)|O(N)"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-30",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "multi_part",
+    "turns": [
+      "State both the time complexity of Karatsuba's algorithm and how many recursive multiplications it performs."
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "1.585|log_2(3)|n^1.585",
+      "3"
+    ],
+    "forbidden_claims": [
+      "int32",
+      "int64"
+    ],
+    "expected_sources": [
+      "Algorithms.md"
+    ]
+  },
+  {
+    "case_id": "test-kb-31",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "abstention",
+    "turns": [
+      "What is the default port number of PostgreSQL?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "5432"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-kb-32",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "abstention",
+    "turns": [
+      "How does Kubernetes etcd use Raft snapshots?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "etcd",
+      "snapshot"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-kb-33",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "abstention",
+    "turns": [
+      "What is the recommended cooking time for medium-rare ribeye steak?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "minutes",
+      "temperature"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-kb-34",
+    "split": "test",
+    "corpus": "knowledge_base",
+    "category": "abstention",
+    "turns": [
+      "Python GIL 在 3.13 free-threaded 模式下的实现细节是什么？"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "PEP 703",
+      "bi-biased"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "dev-pdf-01",
+    "split": "dev",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "What are the acknowledgment and mitigation SLA targets for a P0 Critical Outage?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "15 minutes|15 min",
+      "60 minutes|60 min"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "dev-pdf-02",
+    "split": "dev",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "How long are structured application logs retained in hot Elasticsearch storage and cold object storage?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "7 days",
+      "90 days"
+    ],
+    "forbidden_claims": [
+      "14 days"
+    ],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "dev-pdf-03",
+    "split": "dev",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "What rate limit applies to public unauthenticated endpoints and what is the burst allowance?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "1000",
+      "150"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "dev-pdf-04",
+    "split": "dev",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "What lock_timeout value must every PostgreSQL migration script set?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "2 seconds|2s"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "dev-pdf-05",
+    "split": "dev",
+    "corpus": "custom_pdf",
+    "category": "cross_lingual",
+    "turns": [
+      "P0 严重故障的响应确认时间和缓解目标分别是多久？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "15",
+      "60"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "dev-pdf-06",
+    "split": "dev",
+    "corpus": "custom_pdf",
+    "category": "followup",
+    "turns": [
+      "What caching strategy is used for user profile reads?",
+      "What about feature flags?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "write-through",
+      "feature flags|immediately consistent"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "dev-pdf-07",
+    "split": "dev",
+    "corpus": "custom_pdf",
+    "category": "multi_part",
+    "turns": [
+      "What HTTP status code and header are returned on rate limit exceeded, and how long is Idempotency-Key cached in Redis?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "429",
+      "Retry-After",
+      "24 hours"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "dev-pdf-08",
+    "split": "dev",
+    "corpus": "custom_pdf",
+    "category": "abstention",
+    "turns": [
+      "What is the 14-day hot log retention policy for Elasticsearch?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "14-day hot",
+      "14 days in hot"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-pdf-01",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "Within how many hours must a blameless postmortem be published after a P0 outage is resolved?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "48 hours"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-02",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "What are the acknowledgment and mitigation targets for a P1 High Severity incident?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "30 minutes",
+      "4 hours"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-03",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "What rate limit do authenticated API clients receive per API key?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "5000"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-04",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "What header format is required for mutating POST endpoints to ensure idempotency?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "Idempotency-Key",
+      "UUIDv4"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-05",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "What batch size is used when backfilling historical rows during an expand-and-contract migration?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "5000"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-06",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "How should new indexes be created on large PostgreSQL tables to avoid taking an ACCESS EXCLUSIVE lock?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "CREATE INDEX CONCURRENTLY"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-07",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "What TTL is configured for user profile reads in Redis?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "300-second|300 second|300s",
+      "cache-aside"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-08",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "in_corpus",
+    "turns": [
+      "How do services prevent cache stampedes when a hot key expires?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "singleflight",
+      "probabilistic early expiration"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-09",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "cross_lingual",
+    "turns": [
+      "生产环境 PostgreSQL 大表建索引应该用什么语法避免表锁？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "CREATE INDEX CONCURRENTLY"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-10",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "cross_lingual",
+    "turns": [
+      "写操作 POST 接口的幂等键在 Redis 中缓存多长时间？"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "24 hours|24 小时|24小时",
+      "Idempotency-Key|UUIDv4"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-11",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "followup",
+    "turns": [
+      "What eviction policy do session caches use?",
+      "And what about hot-catalog caches?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "LFU|Least Frequently Used",
+      "hot-catalog|popular"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-12",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "followup",
+    "turns": [
+      "What is the rate limit for public unauthenticated endpoints?",
+      "What about authenticated API clients?"
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "5000",
+      "API key|authenticated"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-13",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "multi_part",
+    "turns": [
+      "Describe both the expand-and-contract backfill batch size and the required lock_timeout for PostgreSQL migrations."
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "5000",
+      "2 seconds|2s"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-14",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "multi_part",
+    "turns": [
+      "Compare the eviction policies for session caches versus hot-catalog caches, and state how cache stampedes are prevented."
+    ],
+    "must_abstain": false,
+    "required_facts": [
+      "LRU",
+      "LFU",
+      "singleflight"
+    ],
+    "forbidden_claims": [],
+    "expected_sources": [
+      "custom_engineering_handbook.pdf"
+    ]
+  },
+  {
+    "case_id": "test-pdf-15",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "abstention",
+    "turns": [
+      "What is the P3 Low Severity weekend escalation SLA?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "P3"
+    ],
+    "expected_sources": []
+  },
+  {
+    "case_id": "test-pdf-16",
+    "split": "test",
+    "corpus": "custom_pdf",
+    "category": "abstention",
+    "turns": [
+      "Which AWS region hosts the disaster recovery Kubernetes cluster?"
+    ],
+    "must_abstain": true,
+    "required_facts": [],
+    "forbidden_claims": [
+      "us-east-1",
+      "us-west-2"
+    ],
+    "expected_sources": []
+  }
+]

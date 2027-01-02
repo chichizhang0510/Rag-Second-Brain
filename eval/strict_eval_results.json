@@ -1,0 +1,272 @@
+{
+  "mode": "extractive",
+  "llm_backend": "local",
+  "embedding_provider": "fastembed",
+  "dataset": "eval/strict_eval_dataset.json",
+  "overall": {
+    "cases": 128,
+    "passed": 74,
+    "overall_pass_rate": 0.5781,
+    "answerable_cases": 112,
+    "abstain_cases": 16,
+    "false_abstention_rate": 0.1429,
+    "false_answer_rate": 0.0,
+    "abstention_accuracy": 0.875,
+    "source_citation_accuracy": 0.7857,
+    "fact_coverage_rate": 0.698,
+    "by_category": {
+      "abstention": {
+        "cases": 16,
+        "passed": 16,
+        "pass_rate": 1.0
+      },
+      "cross_lingual": {
+        "cases": 19,
+        "passed": 10,
+        "pass_rate": 0.5263
+      },
+      "followup": {
+        "cases": 13,
+        "passed": 5,
+        "pass_rate": 0.3846
+      },
+      "in_corpus": {
+        "cases": 69,
+        "passed": 41,
+        "pass_rate": 0.5942
+      },
+      "multi_part": {
+        "cases": 11,
+        "passed": 2,
+        "pass_rate": 0.1818
+      }
+    },
+    "pdf_header_leaks": 0,
+    "fragments": 0,
+    "latency_p50_ms": 5056.7,
+    "latency_p95_ms": 14493.4,
+    "rss_mb": 1926.4
+  },
+  "dev": {
+    "cases": 42,
+    "passed": 27,
+    "overall_pass_rate": 0.6429,
+    "answerable_cases": 37,
+    "abstain_cases": 5,
+    "false_abstention_rate": 0.027,
+    "false_answer_rate": 0.0,
+    "abstention_accuracy": 0.9762,
+    "source_citation_accuracy": 0.8378,
+    "fact_coverage_rate": 0.7397,
+    "by_category": {
+      "abstention": {
+        "cases": 5,
+        "passed": 5,
+        "pass_rate": 1.0
+      },
+      "cross_lingual": {
+        "cases": 6,
+        "passed": 4,
+        "pass_rate": 0.6667
+      },
+      "followup": {
+        "cases": 4,
+        "passed": 2,
+        "pass_rate": 0.5
+      },
+      "in_corpus": {
+        "cases": 23,
+        "passed": 15,
+        "pass_rate": 0.6522
+      },
+      "multi_part": {
+        "cases": 4,
+        "passed": 1,
+        "pass_rate": 0.25
+      }
+    },
+    "pdf_header_leaks": 0,
+    "fragments": 0,
+    "latency_p50_ms": 7220.4,
+    "latency_p95_ms": 14489.4,
+    "rss_mb": 1926.4
+  },
+  "test": {
+    "cases": 86,
+    "passed": 47,
+    "overall_pass_rate": 0.5465,
+    "answerable_cases": 75,
+    "abstain_cases": 11,
+    "false_abstention_rate": 0.2,
+    "false_answer_rate": 0.0,
+    "abstention_accuracy": 0.8256,
+    "source_citation_accuracy": 0.76,
+    "fact_coverage_rate": 0.6744,
+    "by_category": {
+      "abstention": {
+        "cases": 11,
+        "passed": 11,
+        "pass_rate": 1.0
+      },
+      "cross_lingual": {
+        "cases": 13,
+        "passed": 6,
+        "pass_rate": 0.4615
+      },
+      "followup": {
+        "cases": 9,
+        "passed": 3,
+        "pass_rate": 0.3333
+      },
+      "in_corpus": {
+        "cases": 46,
+        "passed": 26,
+        "pass_rate": 0.5652
+      },
+      "multi_part": {
+        "cases": 7,
+        "passed": 1,
+        "pass_rate": 0.1429
+      }
+    },
+    "pdf_header_leaks": 0,
+    "fragments": 0,
+    "latency_p50_ms": 4275.6,
+    "latency_p95_ms": 15365.9,
+    "rss_mb": 1926.4
+  },
+  "by_corpus": {
+    "custom_pdf": {
+      "cases": 24,
+      "passed": 16,
+      "overall_pass_rate": 0.6667,
+      "answerable_cases": 21,
+      "abstain_cases": 3,
+      "false_abstention_rate": 0.1905,
+      "false_answer_rate": 0.0,
+      "abstention_accuracy": 0.8333,
+      "source_citation_accuracy": 0.8095,
+      "fact_coverage_rate": 0.7632,
+      "by_category": {
+        "abstention": {
+          "cases": 3,
+          "passed": 3,
+          "pass_rate": 1.0
+        },
+        "cross_lingual": {
+          "cases": 3,
+          "passed": 1,
+          "pass_rate": 0.3333
+        },
+        "followup": {
+          "cases": 3,
+          "passed": 1,
+          "pass_rate": 0.3333
+        },
+        "in_corpus": {
+          "cases": 12,
+          "passed": 10,
+          "pass_rate": 0.8333
+        },
+        "multi_part": {
+          "cases": 3,
+          "passed": 1,
+          "pass_rate": 0.3333
+        }
+      },
+      "pdf_header_leaks": 0,
+      "fragments": 0,
+      "latency_p50_ms": 1114.7,
+      "latency_p95_ms": 1227.6,
+      "rss_mb": 1926.4
+    },
+    "knowledge_base": {
+      "cases": 50,
+      "passed": 14,
+      "overall_pass_rate": 0.28,
+      "answerable_cases": 44,
+      "abstain_cases": 6,
+      "false_abstention_rate": 0.25,
+      "false_answer_rate": 0.0,
+      "abstention_accuracy": 0.78,
+      "source_citation_accuracy": 0.5682,
+      "fact_coverage_rate": 0.3944,
+      "by_category": {
+        "abstention": {
+          "cases": 6,
+          "passed": 6,
+          "pass_rate": 1.0
+        },
+        "cross_lingual": {
+          "cases": 7,
+          "passed": 1,
+          "pass_rate": 0.1429
+        },
+        "followup": {
+          "cases": 4,
+          "passed": 1,
+          "pass_rate": 0.25
+        },
+        "in_corpus": {
+          "cases": 30,
+          "passed": 6,
+          "pass_rate": 0.2
+        },
+        "multi_part": {
+          "cases": 3,
+          "passed": 0,
+          "pass_rate": 0.0
+        }
+      },
+      "pdf_header_leaks": 0,
+      "fragments": 0,
+      "latency_p50_ms": 6823.0,
+      "latency_p95_ms": 12518.7,
+      "rss_mb": 1926.4
+    },
+    "sample_corpus": {
+      "cases": 54,
+      "passed": 44,
+      "overall_pass_rate": 0.8148,
+      "answerable_cases": 47,
+      "abstain_cases": 7,
+      "false_abstention_rate": 0.0213,
+      "false_answer_rate": 0.0,
+      "abstention_accuracy": 0.9815,
+      "source_citation_accuracy": 0.9787,
+      "fact_coverage_rate": 0.9032,
+      "by_category": {
+        "abstention": {
+          "cases": 7,
+          "passed": 7,
+          "pass_rate": 1.0
+        },
+        "cross_lingual": {
+          "cases": 9,
+          "passed": 8,
+          "pass_rate": 0.8889
+        },
+        "followup": {
+          "cases": 6,
+          "passed": 3,
+          "pass_rate": 0.5
+        },
+        "in_corpus": {
+          "cases": 27,
+          "passed": 25,
+          "pass_rate": 0.9259
+        },
+        "multi_part": {
+          "cases": 5,
+          "passed": 1,
+          "pass_rate": 0.2
+        }
+      },
+      "pdf_header_leaks": 0,
+      "fragments": 0,
+      "latency_p50_ms": 5158.6,
+      "latency_p95_ms": 79929.1,
+      "rss_mb": 1926.4
+    }
+  }
+}
