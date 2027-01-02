@@ -1,0 +1,221 @@
+{
+  "mode": "ollama",
+  "model": "qwen3:4b",
+  "ollama_disable_thinking": false,
+  "embedding_provider": "bge-m3",
+  "subset_size": 9,
+  "subset_ids": [
+    "test-sc-01",
+    "test-sc-19",
+    "test-sc-32",
+    "test-pdf-01",
+    "test-pdf-13",
+    "test-pdf-15",
+    "test-kb-01",
+    "test-kb-21",
+    "test-kb-31"
+  ],
+  "reasoning_preamble_leaks": 0,
+  "overall": {
+    "cases": 9,
+    "passed": 7,
+    "overall_pass_rate": 0.7778,
+    "answerable_cases": 6,
+    "abstain_cases": 3,
+    "false_abstention_rate": 0.3333,
+    "false_answer_rate": 0.0,
+    "abstention_accuracy": 0.7778,
+    "source_citation_accuracy": 0.6667,
+    "fact_coverage_rate": 0.7778,
+    "by_category": {
+      "abstention": {
+        "cases": 3,
+        "passed": 3,
+        "pass_rate": 1.0
+      },
+      "cross_lingual": {
+        "cases": 2,
+        "passed": 1,
+        "pass_rate": 0.5
+      },
+      "in_corpus": {
+        "cases": 3,
+        "passed": 2,
+        "pass_rate": 0.6667
+      },
+      "multi_part": {
+        "cases": 1,
+        "passed": 1,
+        "pass_rate": 1.0
+      }
+    },
+    "pdf_header_leaks": 0,
+    "fragments": 0,
+    "latency_p50_ms": 44626.1,
+    "latency_p95_ms": 48012.1,
+    "rss_mb": 1509.8,
+    "failures": [
+      {
+        "case_id": "test-kb-01",
+        "corpus": "knowledge_base",
+        "category": "in_corpus",
+        "reasons": [
+          "false_abstention"
+        ],
+        "question": "How does Floyd-Warshall detect a negative cycle?",
+        "answer_preview": "I could not find enough evidence in your notes to answer this question."
+      },
+      {
+        "case_id": "test-kb-21",
+        "corpus": "knowledge_base",
+        "category": "cross_lingual",
+        "reasons": [
+          "false_abstention"
+        ],
+        "question": "Floyd-Warshall 算法如何检测负权环？",
+        "answer_preview": "I could not find enough evidence in your notes to answer this question."
+      }
+    ]
+  },
+  "by_corpus": {
+    "custom_pdf": {
+      "cases": 3,
+      "passed": 3,
+      "overall_pass_rate": 1.0,
+      "answerable_cases": 2,
+      "abstain_cases": 1,
+      "false_abstention_rate": 0.0,
+      "false_answer_rate": 0.0,
+      "abstention_accuracy": 1.0,
+      "source_citation_accuracy": 1.0,
+      "fact_coverage_rate": 1.0,
+      "by_category": {
+        "abstention": {
+          "cases": 1,
+          "passed": 1,
+          "pass_rate": 1.0
+        },
+        "in_corpus": {
+          "cases": 1,
+          "passed": 1,
+          "pass_rate": 1.0
+        },
+        "multi_part": {
+          "cases": 1,
+          "passed": 1,
+          "pass_rate": 1.0
+        }
+      },
+      "pdf_header_leaks": 0,
+      "fragments": 0,
+      "latency_p50_ms": 47292.4,
+      "latency_p95_ms": 48012.1,
+      "rss_mb": 1509.8,
+      "failures": []
+    },
+    "knowledge_base": {
+      "cases": 3,
+      "passed": 1,
+      "overall_pass_rate": 0.3333,
+      "answerable_cases": 2,
+      "abstain_cases": 1,
+      "false_abstention_rate": 1.0,
+      "false_answer_rate": 0.0,
+      "abstention_accuracy": 0.3333,
+      "source_citation_accuracy": 0.0,
+      "fact_coverage_rate": 0.0,
+      "by_category": {
+        "abstention": {
+          "cases": 1,
+          "passed": 1,
+          "pass_rate": 1.0
+        },
+        "cross_lingual": {
+          "cases": 1,
+          "passed": 0,
+          "pass_rate": 0.0
+        },
+        "in_corpus": {
+          "cases": 1,
+          "passed": 0,
+          "pass_rate": 0.0
+        }
+      },
+      "pdf_header_leaks": 0,
+      "fragments": 0,
+      "latency_p50_ms": 2156.5,
+      "latency_p95_ms": 46330.7,
+      "rss_mb": 1509.8,
+      "failures": [
+        {
+          "case_id": "test-kb-01",
+          "corpus": "knowledge_base",
+          "category": "in_corpus",
+          "reasons": [
+            "false_abstention"
+          ],
+          "question": "How does Floyd-Warshall detect a negative cycle?",
+          "answer_preview": "I could not find enough evidence in your notes to answer this question."
+        },
+        {
+          "case_id": "test-kb-21",
+          "corpus": "knowledge_base",
+          "category": "cross_lingual",
+          "reasons": [
+            "false_abstention"
+          ],
+          "question": "Floyd-Warshall 算法如何检测负权环？",
+          "answer_preview": "I could not find enough evidence in your notes to answer this question."
+        }
+      ]
+    },
+    "sample_corpus": {
+      "cases": 3,
+      "passed": 3,
+      "overall_pass_rate": 1.0,
+      "answerable_cases": 2,
+      "abstain_cases": 1,
+      "false_abstention_rate": 0.0,
+      "false_answer_rate": 0.0,
+      "abstention_accuracy": 1.0,
+      "source_citation_accuracy": 1.0,
+      "fact_coverage_rate": 1.0,
+      "by_category": {
+        "abstention": {
+          "cases": 1,
+          "passed": 1,
+          "pass_rate": 1.0
+        },
+        "cross_lingual": {
+          "cases": 1,
+          "passed": 1,
+          "pass_rate": 1.0
+        },
+        "in_corpus": {
+          "cases": 1,
+          "passed": 1,
+          "pass_rate": 1.0
+        }
+      },
+      "pdf_header_leaks": 0,
+      "fragments": 0,
+      "latency_p50_ms": 44626.1,
+      "latency_p95_ms": 46760.8,
+      "rss_mb": 1509.8,
+      "failures": []
+    }
+  },
+  "sse_ttft": {
+    "extractive": {
+      "ttft_ms": 1029.8,
+      "total_ms": 1034.2,
+      "delta_chunks": 1
+    },
+    "ollama": {
+      "ttft_ms": 1118.8,
+      "total_ms": 1120.9,
+      "delta_chunks": 1
+    }
+  },
+  "rss_mb": 1509.8
+}

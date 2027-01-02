@@ -43,8 +43,10 @@ class AnswerGenerator:
         config: GenerationConfig | None = None,
         reranker: RerankerProtocol | Any | None = None,
         ollama_client: OllamaChatLLM | Any | None = None,
+        embedding_provider: Any | None = None,
     ) -> None:
         self.config = config or GenerationConfig.from_env()
+        self.embedding_provider = embedding_provider
         self.reranker: RerankerProtocol = resolve_reranker(reranker)
         self.ollama_client: Any = ollama_client or OllamaChatLLM(
             model=self.config.ollama_model,
@@ -119,6 +121,7 @@ class AnswerGenerator:
         evidence: Sequence[RetrievedCandidate],
         *,
         on_token: Callable[[str], None] | None = None,
+        previous_answer: str = "",
     ) -> GroundedAnswer:
         """Generate a citation-grounded, attribution-verified GroundedAnswer."""
         t0 = time.perf_counter()
@@ -142,6 +145,7 @@ class AnswerGenerator:
             normalized,
             self.reranker,
             missing_by_subquery=constraint_result.missing_by_subquery if constraint_result else None,
+            embedding_provider=self.embedding_provider,
         )
         latency_ms["crag"] = round((time.perf_counter() - t_crag) * 1000.0, 2)
 
@@ -195,7 +199,7 @@ class AnswerGenerator:
 
         if not draft_answer.strip():
             mode_used = "extractive"
-            draft_answer = self.extractive_generator.generate_draft(plan, crag_decision, self.reranker)
+            draft_answer = self.extractive_generator.generate_draft(plan, crag_decision, self.reranker, embedding_provider=self.embedding_provider, previous_answer=previous_answer)
             if on_token is not None and draft_answer:
                 on_token(draft_answer)
 
@@ -220,6 +224,8 @@ class AnswerGenerator:
             self.reranker,
             lang=plan.detected_lang,
             has_any_conflict=has_any_conflict,
+            embedding_provider=self.embedding_provider,
+            mode_used=mode_used,
         )
         latency_ms["verify"] = round((time.perf_counter() - t_ver) * 1000.0, 2)
         latency_ms["total"] = round((time.perf_counter() - t0) * 1000.0, 2)
@@ -257,6 +263,8 @@ class AnswerGenerator:
         self,
         plan: QueryPlan,
         evidence: Sequence[RetrievedCandidate],
+        *,
+        previous_answer: str = "",
     ) -> Iterator[StreamChunk]:
         """Yield token StreamChunks for SSE followed by a final GroundedAnswer StreamChunk."""
         buffered: list[str] = []
@@ -284,6 +292,7 @@ class AnswerGenerator:
             normalized,
             self.reranker,
             missing_by_subquery=constraint_result.missing_by_subquery if constraint_result else None,
+            embedding_provider=self.embedding_provider,
         )
         latency_ms["crag"] = round((time.perf_counter() - t_crag) * 1000.0, 2)
 
@@ -354,7 +363,7 @@ class AnswerGenerator:
 
         if not draft_answer.strip():
             mode_used = "extractive"
-            draft_answer = self.extractive_generator.generate_draft(plan, crag_decision, self.reranker)
+            draft_answer = self.extractive_generator.generate_draft(plan, crag_decision, self.reranker, embedding_provider=self.embedding_provider, previous_answer=previous_answer)
             yield StreamChunk(type="token", delta=draft_answer)
 
         latency_ms["generate"] = round((time.perf_counter() - t_gen) * 1000.0, 2)
@@ -367,6 +376,8 @@ class AnswerGenerator:
             self.reranker,
             lang=plan.detected_lang,
             has_any_conflict=has_any_conflict,
+            embedding_provider=self.embedding_provider,
+            mode_used=mode_used,
         )
         latency_ms["verify"] = round((time.perf_counter() - t_ver) * 1000.0, 2)
         latency_ms["total"] = round((time.perf_counter() - t0) * 1000.0, 2)

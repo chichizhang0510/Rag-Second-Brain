@@ -103,10 +103,12 @@ def truncate_to_max_tokens(text: str, max_tokens: int = DEFAULT_MAX_TOKENS) -> s
 
 @lru_cache(maxsize=2)
 def _load_cross_encoder(model_name: str, cache_dir: str | None = None):
-    from fastembed.rerank.cross_encoder import TextCrossEncoder
+    import sys
 
-    threads = min(4, max(1, os.cpu_count() or 2))
-    kwargs: dict[str, object] = {"model_name": model_name, "threads": threads}
+    from fastembed.rerank.cross_encoder import TextCrossEncoder
+    kwargs: dict[str, object] = {"model_name": model_name}
+    if sys.platform != "darwin":
+        kwargs["threads"] = min(4, max(1, os.cpu_count() or 2))
     if cache_dir:
         kwargs["cache_dir"] = cache_dir
     return TextCrossEncoder(**kwargs)  # type: ignore[arg-type]

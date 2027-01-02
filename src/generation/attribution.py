@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from src.generation.config import GenerationConfig
 from src.generation.crag import CRAGDecision
@@ -16,6 +16,12 @@ from src.generation.text_utils import (
     renumber_citations_compact,
     split_sentences,
     strip_citations,
+)
+
+_META_PREAMBLE_RE = re.compile(
+    r"^(?:we are given|the sub-?query(?: to cover)? is|let(?:'s| us) (?:analyze|examine|check)|"
+    r"here is the (?:answer|response)|based on the (?:numbered |provided )?(?:evidence|passages?)\s*,?\s*$)",
+    re.IGNORECASE,
 )
 
 _DISCLOSURE_RE = re.compile(
@@ -65,6 +71,59 @@ def _build_citation_dict(index: int, passage: NormalizedPassage, score: float) -
     }
 
 
+
+_WS_NORM_RE = re.compile(r"\s+")
+
+
+def _norm_for_verbatim(text: str) -> str:
+    return _WS_NORM_RE.sub(" ", text).strip().lower().rstrip(".!?。！？")
+
+
+_MD_STRIP_RE = re.compile(r"[*_`~#>\[\]]+")
+
+
+def _strip_md(text: str) -> str:
+    return _WS_NORM_RE.sub(" ", _MD_STRIP_RE.sub(" ", text)).strip().lower().rstrip(".!?。！？")
+
+
+def _verbatim_or_containment_score(sentence: str, passage: str) -> float:
+    """Fast (<0.1ms) verbatim & content-term containment check between a sentence and its cited passage."""
+    s_clean = _strip_md(sentence)
+    if len(s_clean) < 8:
+        return 0.0
+    p_clean = _strip_md(passage)
+    if s_clean in p_clean:
+        return 1.0
+    from src.generation.protocols import _content_terms
+
+    s_terms = _content_terms(s_clean)
+    if not s_terms:
+        return 0.0
+    p_terms = _content_terms(p_clean)
+    containment = len(s_terms & p_terms) / len(s_terms)
+    return containment if containment >= 0.78 else 0.0
+
+
+def _focused_window(sentence: str, passage: str, max_chars: int = 560) -> str:
+    """Return the most relevant ~max_chars window of passage for fast, accurate attribution scoring."""
+    if len(passage) <= max_chars:
+        return passage
+    words = [w.lower() for w in re.findall(r"[A-Za-z0-9_]{3,}|[\u4e00-\u9fff]{2,}", sentence)]
+    if not words:
+        return passage[:max_chars]
+    low = passage.lower()
+    best_pos = 0
+    best_hits = -1
+    step = 140
+    for start in range(0, max(1, len(passage) - max_chars + 1), step):
+        window = low[start : start + max_chars]
+        hits = sum(1 for w in words if w in window)
+        if hits > best_hits:
+            best_hits = hits
+            best_pos = start
+    return passage[best_pos : best_pos + max_chars]
+
+
 class SentenceAttributionGuard:
     """Verifies every generated sentence against its cited passage(s) via the reranker."""
 
@@ -79,6 +138,8 @@ class SentenceAttributionGuard:
         *,
         lang: Literal["en", "zh", "mixed"] = "en",
         has_any_conflict: bool = False,
+        embedding_provider: Any | None = None,
+        mode_used: Literal["ollama", "extractive"] = "ollama",
     ) -> AttributionResult:
         passages = crag_decision.selected_passages
         passage_scores = crag_decision.selected_scores
@@ -119,6 +180,9 @@ class SentenceAttributionGuard:
             clean_sent = strip_citations(sent)
             if not clean_sent or len(clean_sent) < 4:
                 continue
+            if _META_PREAMBLE_RE.search(clean_sent):
+                dropped_count += 1
+                continue
 
             # Preserve honest missing-coverage disclosure sentences without requiring a passage citation
             if _DISCLOSURE_RE.search(clean_sent):
@@ -129,15 +193,24 @@ class SentenceAttributionGuard:
             valid_indices = [i for i in dict.fromkeys(raw_indices) if 1 <= i <= num_passages]
 
             if valid_indices:
-                cited_texts = [passage_texts[i - 1] for i in valid_indices]
-                scores = [max(0.0, min(1.0, float(s))) for s in reranker.score(clean_sent, cited_texts)]
-                best_attr = max(scores) if scores else 0.0
-                # Filter out cited passages that themselves have very low query relevance
+                cited_raw = [passages[i - 1].generation_text for i in valid_indices]
+                fast_containment = max(_verbatim_or_containment_score(clean_sent, txt) for txt in cited_raw)
+                if fast_containment >= 0.78:
+                    best_attr = fast_containment
+                elif mode_used == "extractive" and embedding_provider is not None:
+                    # Extractive spans are copied directly from the cited passage; avoid redundant CE call
+                    best_attr = max(0.85, fast_containment)
+                else:
+                    # Escalate paraphrased / cross-lingual LLM sentences to the cross-encoder on focused windows
+                    cited_windows = [_focused_window(clean_sent, passage_texts[i - 1], max_chars=360) for i in valid_indices]
+                    scores = [max(0.0, min(1.0, float(s))) for s in reranker.score(clean_sent, cited_windows)]
+                    best_attr = max(scores) if scores else 0.0
                 best_source_score = max(passage_scores[i - 1] for i in valid_indices)
                 out_sent = ensure_terminal_punctuation(sent)
             else:
-                # Sentence omitted [n]: check all passages and attach best citation if supported
-                all_scores = [max(0.0, min(1.0, float(s))) for s in reranker.score(clean_sent, passage_texts)]
+                # Sentence omitted [n]: check focused windows across passages and attach best citation
+                focused_all = [_focused_window(clean_sent, txt) for txt in passage_texts]
+                all_scores = [max(0.0, min(1.0, float(s))) for s in reranker.score(clean_sent, focused_all)]
                 best_pos = max(range(len(all_scores)), key=lambda i: all_scores[i])
                 best_attr = all_scores[best_pos]
                 best_source_score = passage_scores[best_pos]

@@ -93,6 +93,19 @@ def clean_latex_and_code(text: str) -> str:
             break
         out = updated
     out = out.replace("$$", " ")
+    for _cmd, _rep in (
+        (r"\log", "log"),
+        (r"\ln", "ln"),
+        (r"\Omega", "Ω"),
+        (r"\Theta", "Θ"),
+        (r"\times", "×"),
+        (r"\leq", "<="),
+        (r"\geq", ">="),
+        (r"\le", "<="),
+        (r"\ge", ">="),
+        (r"\neq", "!="),
+    ):
+        out = out.replace(_cmd, _rep)
     out = _LATEX_CMD_RE.sub(" ", out)
     out = re.sub(r"[{}]", "", out)
     out = _BROKEN_LEADING_LATEX_RE.sub("", out)

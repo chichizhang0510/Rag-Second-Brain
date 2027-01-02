@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 from src.contracts import QueryPlan
 from src.generation.config import GenerationConfig
@@ -56,6 +56,7 @@ class CRAGRouter:
         reranker: RerankerProtocol,
         *,
         missing_by_subquery: dict[str, tuple[str, ...]] | None = None,
+        embedding_provider: Any | None = None,
     ) -> CRAGDecision:
         sub_queries = plan.sub_queries if plan.sub_queries else (plan.resolved_query,)
         missing_map = missing_by_subquery or {}
@@ -74,8 +75,11 @@ class CRAGRouter:
         deduped = deduplicate_passages(passages)
         scoring_texts = [p.scoring_text for p in deduped]
 
-        # Score against the resolved query
-        main_scores = [max(0.0, min(1.0, float(s))) for s in reranker.score(plan.resolved_query, scoring_texts)]
+        # Reuse pre-computed neural rerank scores when available (avoids redundant cross-encoder pass)
+        if all(p.rerank_score is not None for p in deduped):
+            main_scores = [max(0.0, min(1.0, float(p.rerank_score or 0.0))) for p in deduped]
+        else:
+            main_scores = [max(0.0, min(1.0, float(s))) for s in reranker.score(plan.resolved_query, scoring_texts)]
 
         # Score each sub-query independently so multi-part questions don't lose sub-parts
         sq_scores: dict[str, list[float]] = {}
@@ -83,7 +87,16 @@ class CRAGRouter:
             if len(sub_queries) == 1 and sq.strip() == plan.resolved_query.strip():
                 sq_scores[sq] = list(main_scores)
             else:
-                sq_scores[sq] = [max(0.0, min(1.0, float(s))) for s in reranker.score(sq, scoring_texts)]
+                if embedding_provider is not None and all(p.rerank_score is not None for p in deduped):
+                    from src.generation.protocols import LexicalFallbackReranker
+
+                    lex_sq = LexicalFallbackReranker().score(sq, scoring_texts)
+                    sq_scores[sq] = [
+                        max(0.0, min(1.0, 0.55 * ls + 0.45 * ms))
+                        for ls, ms in zip(lex_sq, main_scores, strict=True)
+                    ]
+                else:
+                    sq_scores[sq] = [max(0.0, min(1.0, float(s))) for s in reranker.score(sq, scoring_texts)]
 
         # Determine per-sub-query coverage
         sub_query_coverage: dict[str, bool] = {}
