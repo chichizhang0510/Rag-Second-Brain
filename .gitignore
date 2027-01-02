@@ -9,11 +9,17 @@ __pycache__/
 dist/
 build/
 
-# Chunking debug exports (keep artifacts/ with .gitkeep)
+# Chunking debug exports
 artifacts/
 
-docs/
 .coverage
 .DS_Store
 .pytest_cache/
 htmlcov/
+
+# Knowledge-base binaries (Markdown notes are the RAG corpus)
+knowledge_base/picture/
+knowledge_base/**/*.pdf
+knowledge_base/**/*.assets/
+knowledge_base/**/.DS_Store
+**/.DS_Store

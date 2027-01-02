@@ -36,7 +36,8 @@ def map_openai_exception(exc: BaseException) -> LLMClientError:
     """把常见 OpenAI SDK 失败映射为 LLMClientError；调用方应 ``raise map_openai_exception(e) from e``。"""
     if isinstance(exc, AuthenticationError):
         return LLMClientError(
-            "Authentication failed: check OPENAI_API_KEY and OPENAI_BASE_URL.",
+            "Authentication failed: check OPENAI_API_KEY and OPENAI_BASE_URL "
+            "(see README quickstart).",
             detail=str(exc),
         )
     if isinstance(exc, RateLimitError):
