@@ -1,5 +1,6 @@
 from pathlib import Path
 
+
 def iter_markdown_files(kb_dir: Path) -> list[Path]:
     """
     Iterate over all markdown files in the knowledge base directory.

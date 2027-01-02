@@ -1,0 +1,72 @@
+[
+  {
+    "config": "bm25",
+    "recall_at_1": 0.9357,
+    "recall_at_3": 0.9357,
+    "recall_at_5": 0.9357,
+    "mrr": 0.9643,
+    "ndcg_at_5": 0.9407,
+    "groundedness": 1.0,
+    "citation_precision": 1.0,
+    "abstention_accuracy": 1.0,
+    "index_ms": 11.19,
+    "latency_p50_ms": 2.25,
+    "latency_p95_ms": 2.43
+  },
+  {
+    "config": "hash-hybrid (PR#1 baseline)",
+    "recall_at_1": 0.8929,
+    "recall_at_3": 0.9357,
+    "recall_at_5": 0.9357,
+    "mrr": 0.9226,
+    "ndcg_at_5": 0.9214,
+    "groundedness": 1.0,
+    "citation_precision": 1.0,
+    "abstention_accuracy": 1.0,
+    "index_ms": 11.19,
+    "latency_p50_ms": 2.41,
+    "latency_p95_ms": 2.68
+  },
+  {
+    "config": "dense-bge",
+    "recall_at_1": 0.8643,
+    "recall_at_3": 0.9357,
+    "recall_at_5": 0.9786,
+    "mrr": 0.9238,
+    "ndcg_at_5": 0.9235,
+    "groundedness": 1.0,
+    "citation_precision": 1.0,
+    "abstention_accuracy": 1.0,
+    "index_ms": 2210.42,
+    "latency_p50_ms": 9.27,
+    "latency_p95_ms": 24.11
+  },
+  {
+    "config": "hybrid-bge",
+    "recall_at_1": 0.9357,
+    "recall_at_3": 0.9714,
+    "recall_at_5": 0.9714,
+    "mrr": 0.9821,
+    "ndcg_at_5": 0.9632,
+    "groundedness": 1.0,
+    "citation_precision": 1.0,
+    "abstention_accuracy": 1.0,
+    "index_ms": 2210.42,
+    "latency_p50_ms": 10.5,
+    "latency_p95_ms": 39.91
+  },
+  {
+    "config": "hybrid-bge+rerank",
+    "recall_at_1": 0.9357,
+    "recall_at_3": 0.9714,
+    "recall_at_5": 0.9714,
+    "mrr": 0.9762,
+    "ndcg_at_5": 0.9585,
+    "groundedness": 1.0,
+    "citation_precision": 1.0,
+    "abstention_accuracy": 1.0,
+    "index_ms": 2210.42,
+    "latency_p50_ms": 558.47,
+    "latency_p95_ms": 925.28
+  }
+]

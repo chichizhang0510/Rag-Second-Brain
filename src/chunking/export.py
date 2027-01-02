@@ -7,6 +7,7 @@ from pathlib import Path
 
 from src.chunking.types import Chunk
 
+
 def write_chunks_jsonl(chunks: list[Chunk], out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with out_path.open("w", encoding="utf-8") as f:

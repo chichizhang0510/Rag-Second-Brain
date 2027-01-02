@@ -1,10 +1,11 @@
 from src.chunking.chunk_build import (
-    apply_heading_to_stack,
     append_no_heading_chunks,
+    apply_heading_to_stack,
     chunks_from_raw_section,
     heading_path,
     split_text_at_max_chars,
 )
+
 
 def test_heading_path_empty_stack_returns_source() -> None:
     assert heading_path("Doc.md", []) == "Doc.md"

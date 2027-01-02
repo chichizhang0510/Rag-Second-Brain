@@ -1,25 +1,15 @@
-.env
 .venv/
-venv/
 __pycache__/
-*.py[cod]
-.Python
-*.egg-info/
-.eggs/
+*.pyc
+*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 dist/
 build/
-
-# Chunking debug exports
-artifacts/
-
-.coverage
+*.egg-info/
+.env
 .DS_Store
-.pytest_cache/
-htmlcov/
-
-# Knowledge-base binaries (Markdown notes are the RAG corpus)
-knowledge_base/picture/
-knowledge_base/**/*.pdf
-knowledge_base/**/*.assets/
-knowledge_base/**/.DS_Store
-**/.DS_Store
+.rag_index/

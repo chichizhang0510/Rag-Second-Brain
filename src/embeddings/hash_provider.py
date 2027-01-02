@@ -34,7 +34,7 @@ class HashEmbeddingProvider:
         return self._dim
 
     def _token_index(self, token: str) -> tuple[int, float]:
-        digest = hashlib.sha256(f"{self._seed}:{token}".encode("utf-8")).digest()
+        digest = hashlib.sha256(f"{self._seed}:{token}".encode()).digest()
         idx = int.from_bytes(digest[:8], "big") % self._dim
         sign = 1.0 if digest[8] % 2 == 0 else -1.0
         return idx, sign

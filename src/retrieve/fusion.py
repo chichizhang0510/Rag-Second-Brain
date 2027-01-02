@@ -23,10 +23,15 @@ def reciprocal_rank_fusion(
 
     scores: dict[str, float] = {}
     best: dict[str, RetrievalHit] = {}
+    channels_map: dict[str, list[str]] = {}
 
     for hits in ranked_lists:
         for rank, hit in enumerate(hits, start=1):
             scores[hit.chunk_id] = scores.get(hit.chunk_id, 0.0) + 1.0 / (rrf_k + rank)
+            ch_list = channels_map.setdefault(hit.chunk_id, [])
+            for ch in hit.channels:
+                if ch not in ch_list:
+                    ch_list.append(ch)
             prev = best.get(hit.chunk_id)
             if prev is None or hit.score > prev.score:
                 best[hit.chunk_id] = hit
@@ -45,7 +50,10 @@ def reciprocal_rank_fusion(
                 score=float(fused),
                 start_line=hit.start_line,
                 end_line=hit.end_line,
-                channels=hit.channels,
+                channels=tuple(channels_map[chunk_id]),
+                file_type=hit.file_type,
+                tags=hit.tags,
+                page=hit.page,
             )
         )
     return out

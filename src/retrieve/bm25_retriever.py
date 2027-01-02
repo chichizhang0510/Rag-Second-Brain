@@ -1,36 +1,23 @@
-"""In-memory BM25 retriever over a chunk list or ChunkIndex."""
+"""BM25Okapi sparse retriever over Chunk lists."""
 
 from __future__ import annotations
 
 from rank_bm25 import BM25Okapi
 
 from src.chunking.types import Chunk
-from src.index.corpus import ChunkIndex
 from src.retrieve.tokenize import tokenize
 from src.retrieve.types import RetrievalConfig, RetrievalHit
 
 
 class BM25Retriever:
-    """In-memory BM25 retriever over chunk list."""
+    """Sparse lexical retriever using BM25Okapi."""
 
-    def __init__(
-        self,
-        chunks: list[Chunk] | ChunkIndex,
-        config: RetrievalConfig | None = None,
-    ) -> None:
+    def __init__(self, chunks: list[Chunk], config: RetrievalConfig | None = None) -> None:
+        self.chunks = chunks
         self.config = config or RetrievalConfig()
-        if isinstance(chunks, ChunkIndex):
-            self.chunks = chunks.chunks
-        else:
-            self.chunks = chunks
-
-        self._index_texts = [self._build_index_text(c) for c in self.chunks]
-        self._corpus_tokens = [tokenize(t) for t in self._index_texts]
-        self._bm25: BM25Okapi | None
-        if self._corpus_tokens:
-            self._bm25 = BM25Okapi(self._corpus_tokens)
-        else:
-            self._bm25 = None
+        self._index_texts: list[str] = [self._build_index_text(c) for c in self.chunks]
+        self._corpus_tokens: list[list[str]] = [tokenize(t) for t in self._index_texts]
+        self._bm25: BM25Okapi | None = BM25Okapi(self._corpus_tokens) if self._corpus_tokens else None
 
     def _build_index_text(self, chunk: Chunk) -> str:
         text = chunk.text
@@ -42,15 +29,11 @@ class BM25Retriever:
 
     def retrieve(self, query: str) -> list[RetrievalHit]:
         query = query.strip()
-        if not query:
+        if not query or self._bm25 is None:
             return []
-        if self._bm25 is None:
-            return []
-
         top_k = max(0, self.config.top_k)
         if top_k == 0:
             return []
-
         q_tokens = tokenize(query)
         if not q_tokens:
             return []
@@ -64,8 +47,6 @@ class BM25Retriever:
             score_f = float(score)
             if score_f < self.config.min_score:
                 continue
-            # Drop zero-score docs with no query-token overlap (nonsense top-k padding).
-            # Keep IDF-edge zeros that still share tokens (tiny corpora can yield score 0.0).
             if score_f == 0.0 and not q_set.intersection(self._corpus_tokens[idx]):
                 continue
             c = self.chunks[idx]
@@ -80,6 +61,9 @@ class BM25Retriever:
                     start_line=c.start_line,
                     end_line=c.end_line,
                     channels=("bm25",),
+                    file_type=c.file_type,
+                    tags=c.tags,
+                    page=c.page,
                 )
             )
         return hits

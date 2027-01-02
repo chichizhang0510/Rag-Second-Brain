@@ -1,4 +1,4 @@
-"""Central settings loaded from environment with explicit defaults."""
+"""Central typed settings loaded from environment with explicit defaults."""
 
 from __future__ import annotations
 
@@ -39,22 +39,38 @@ def _env_bool(name: str, default: bool = False) -> bool:
 class RagSettings:
     """Immutable runtime configuration for the RAG stack."""
 
+    # LLM settings
+    llm_backend: str = "auto"  # auto | local | ollama | openai
     openai_api_key: str = ""
     openai_base_url: str | None = None
     openai_model: str = "gpt-4o-mini"
-    openai_temperature: float = 0.3
+    openai_temperature: float = 0.2
     openai_max_tokens: int = 1024
     openai_timeout_sec: float = 60.0
-    embedding_model: str = "text-embedding-3-small"
-    embedding_dim: int = 256
+    ollama_host: str = "http://localhost:11434"
+    ollama_model: str = ""
+
+    # Embedding settings
+    embedding_provider: str = "fastembed"  # fastembed | hash | openai
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    embedding_dim: int = 384
+
+    # Retrieval & rerank settings
     retriever_mode: str = "hybrid"  # bm25 | dense | hybrid
     top_k: int = 5
     fusion_k: int = 20
     rrf_k: int = 60
     enable_rerank: bool = False
+    rerank_backend: str = "cross-encoder"  # cross-encoder | lexical
+    rerank_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    min_relevance_score: float = 0.0
+
+    # Ingestion & storage
     language: str = "en"
-    max_chunk_chars: int | None = None
+    max_chunk_chars: int | None = 1800
+    chunk_overlap_chars: int = 200
     kb_dir: Path | None = None
+    index_dir: Path | None = None
     repo_root: Path = field(default_factory=lambda: Path.cwd())
 
     def require_api_key(self) -> str:
@@ -79,21 +95,36 @@ def get_settings(*, repo_root: Path | None = None, reload: bool = False) -> RagS
         load_dotenv(override=False)
 
     base_url = _env_str("OPENAI_BASE_URL") or None
+    raw_max_chunk = _env_str("RAG_MAX_CHUNK_CHARS")
+    max_chunk = int(raw_max_chunk) if raw_max_chunk else 1800
+    raw_index_dir = _env_str("RAG_INDEX_DIR")
+    index_dir = Path(raw_index_dir).expanduser() if raw_index_dir else None
+
     return RagSettings(
+        llm_backend=_env_str("RAG_LLM_BACKEND", "auto").lower(),
         openai_api_key=_env_str("OPENAI_API_KEY"),
         openai_base_url=base_url,
         openai_model=_env_str("OPENAI_MODEL", "gpt-4o-mini"),
-        openai_temperature=_env_float("OPENAI_TEMPERATURE", 0.3),
+        openai_temperature=_env_float("OPENAI_TEMPERATURE", 0.2),
         openai_max_tokens=_env_int("OPENAI_MAX_TOKENS", 1024),
         openai_timeout_sec=_env_float("OPENAI_TIMEOUT", 60.0),
-        embedding_model=_env_str("RAG_EMBEDDING_MODEL", "text-embedding-3-small"),
-        embedding_dim=_env_int("RAG_EMBEDDING_DIM", 256),
+        ollama_host=_env_str("OLLAMA_HOST", "http://localhost:11434"),
+        ollama_model=_env_str("OLLAMA_MODEL", ""),
+        embedding_provider=_env_str("RAG_EMBEDDING_PROVIDER", "fastembed").lower(),
+        embedding_model=_env_str("RAG_EMBEDDING_MODEL", "BAAI/bge-small-en-v1.5"),
+        embedding_dim=_env_int("RAG_EMBEDDING_DIM", 384),
         retriever_mode=_env_str("RAG_RETRIEVER_MODE", "hybrid").lower(),
         top_k=_env_int("RAG_TOP_K", 5),
         fusion_k=_env_int("RAG_FUSION_K", 20),
         rrf_k=_env_int("RAG_RRF_K", 60),
         enable_rerank=_env_bool("RAG_ENABLE_RERANK", False),
+        rerank_backend=_env_str("RAG_RERANK_BACKEND", "cross-encoder").lower(),
+        rerank_model=_env_str("RAG_RERANK_MODEL", "Xenova/ms-marco-MiniLM-L-6-v2"),
+        min_relevance_score=_env_float("RAG_MIN_RELEVANCE_SCORE", 0.0),
         language=_env_str("RAG_LANGUAGE", "en"),
+        max_chunk_chars=max_chunk,
+        chunk_overlap_chars=_env_int("RAG_CHUNK_OVERLAP_CHARS", 200),
         kb_dir=None,
+        index_dir=index_dir,
         repo_root=root,
     )

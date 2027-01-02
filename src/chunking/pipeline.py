@@ -8,6 +8,7 @@ from src.chunking.load import iter_markdown_files
 from src.chunking.split import split_markdown_file
 from src.chunking.types import Chunk
 
+
 def build_chunks_from_directory(
     kb_dir: Path,
     *,

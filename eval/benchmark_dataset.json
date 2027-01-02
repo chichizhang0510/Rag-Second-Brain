@@ -1,0 +1,404 @@
+[
+  {
+    "case_id": "q01-dag-cycle",
+    "category": "conceptual",
+    "query": "How can you order tasks with prerequisites and detect circular dependencies?",
+    "question": "How can you order tasks with prerequisites and detect circular dependencies?",
+    "relevant_sources": [
+      "01_algorithms_graphs.md"
+    ],
+    "relevant_heading_substrings": [
+      "Topological Sort"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q02-negative-weights",
+    "category": "conceptual",
+    "query": "Why does greedy shortest path fail when edges have negative costs and what algorithm fixes it?",
+    "question": "Why does greedy shortest path fail when edges have negative costs and what algorithm fixes it?",
+    "relevant_sources": [
+      "01_algorithms_graphs.md"
+    ],
+    "relevant_heading_substrings": [
+      "Shortest Paths"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q03-spanning-tree-union-find",
+    "category": "conceptual",
+    "query": "Which algorithm connects all graph nodes with minimal total cost using disjoint sets?",
+    "question": "Which algorithm connects all graph nodes with minimal total cost using disjoint sets?",
+    "relevant_sources": [
+      "01_algorithms_graphs.md"
+    ],
+    "relevant_heading_substrings": [
+      "Minimum Spanning Trees"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q04-dp-caching",
+    "category": "conceptual",
+    "query": "How do top-down caching and bottom-up table filling avoid redundant recursive work?",
+    "question": "How do top-down caching and bottom-up table filling avoid redundant recursive work?",
+    "relevant_sources": [
+      "01_algorithms_graphs.md"
+    ],
+    "relevant_heading_substrings": [
+      "Dynamic Programming"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q05-cluster-leader",
+    "category": "conceptual",
+    "query": "How does a replicated cluster elect a coordinator and guarantee writes are committed?",
+    "question": "How does a replicated cluster elect a coordinator and guarantee writes are committed?",
+    "relevant_sources": [
+      "02_distributed_systems.md"
+    ],
+    "relevant_heading_substrings": [
+      "Raft Consensus"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q06-ring-reshuffling",
+    "category": "conceptual",
+    "query": "How do you minimize key migration when storage servers are added or removed?",
+    "question": "How do you minimize key migration when storage servers are added or removed?",
+    "relevant_sources": [
+      "02_distributed_systems.md"
+    ],
+    "relevant_heading_substrings": [
+      "Consistent Hashing"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q07-latency-vs-consistency",
+    "category": "conceptual",
+    "query": "What trade-off still exists in distributed databases even when there is no network split?",
+    "question": "What trade-off still exists in distributed databases even when there is no network split?",
+    "relevant_sources": [
+      "02_distributed_systems.md"
+    ],
+    "relevant_heading_substrings": [
+      "CAP Theorem"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q08-safe-retries",
+    "category": "conceptual",
+    "query": "How do backend systems survive crashes and prevent duplicate charges during network retries?",
+    "question": "How do backend systems survive crashes and prevent duplicate charges during network retries?",
+    "relevant_sources": [
+      "02_distributed_systems.md"
+    ],
+    "relevant_heading_substrings": [
+      "Write-Ahead Logging"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q09-rank-merging",
+    "category": "conceptual",
+    "query": "Why combine keyword search with vector search using rank positions instead of raw scores?",
+    "question": "Why combine keyword search with vector search using rank positions instead of raw scores?",
+    "relevant_sources": [
+      "03_llm_rag_architecture.md"
+    ],
+    "relevant_heading_substrings": [
+      "Hybrid Retrieval"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q10-two-stage-ranking",
+    "category": "conceptual",
+    "query": "Why use a fast dual-encoder first and a joint-attention model only on top candidates?",
+    "question": "Why use a fast dual-encoder first and a joint-attention model only on top candidates?",
+    "relevant_sources": [
+      "03_llm_rag_architecture.md"
+    ],
+    "relevant_heading_substrings": [
+      "Bi-Encoder Retrieval"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q11-avoid-hallucination",
+    "category": "conceptual",
+    "query": "How should a knowledge assistant behave when retrieved notes do not contain the answer?",
+    "question": "How should a knowledge assistant behave when retrieved notes do not contain the answer?",
+    "relevant_sources": [
+      "03_llm_rag_architecture.md"
+    ],
+    "relevant_heading_substrings": [
+      "Grounded Citations"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q12-lazy-fork-memory",
+    "category": "conceptual",
+    "query": "How does Linux avoid duplicating all memory pages immediately when spawning a child process?",
+    "question": "How does Linux avoid duplicating all memory pages immediately when spawning a child process?",
+    "relevant_sources": [
+      "04_operating_systems.md"
+    ],
+    "relevant_heading_substrings": [
+      "Copy-on-Write"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q13-hol-blocking-udp",
+    "category": "conceptual",
+    "query": "Why does one dropped packet stall multiple web streams in HTTP/2 and how does QUIC fix it?",
+    "question": "Why does one dropped packet stall multiple web streams in HTTP/2 and how does QUIC fix it?",
+    "relevant_sources": [
+      "05_networking_http.md"
+    ],
+    "relevant_heading_substrings": [
+      "HTTP/2 Multiplexing"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q14-write-heavy-storage",
+    "category": "conceptual",
+    "query": "Which disk storage structure optimizes for high sequential write throughput using memtables and compaction?",
+    "question": "Which disk storage structure optimizes for high sequential write throughput using memtables and compaction?",
+    "relevant_sources": [
+      "06_databases_indexing.md"
+    ],
+    "relevant_heading_substrings": [
+      "B+ Trees vs LSM-Trees"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q15-tlb-mmu",
+    "category": "exact",
+    "query": "MMU virtual page number translation TLB cache page fault",
+    "question": "How do the MMU and TLB translate virtual memory addresses?",
+    "relevant_sources": [
+      "04_operating_systems.md"
+    ],
+    "relevant_heading_substrings": [
+      "Virtual Memory"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q16-epoll-rbtree",
+    "category": "exact",
+    "query": "Linux epoll red-black tree O(1) vs select poll",
+    "question": "Why is Linux epoll faster than select and poll for many connections?",
+    "relevant_sources": [
+      "04_operating_systems.md"
+    ],
+    "relevant_heading_substrings": [
+      "I/O Multiplexing"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q17-coffman-deadlock",
+    "category": "exact",
+    "query": "mutex spinlock Coffman conditions circular wait deadlock",
+    "question": "What are the differences between mutex and spinlock and how do you prevent deadlock?",
+    "relevant_sources": [
+      "04_operating_systems.md"
+    ],
+    "relevant_heading_substrings": [
+      "Synchronization"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q18-tcp-bbr-cubic",
+    "category": "exact",
+    "query": "TCP three-way handshake SYN ACK CUBIC BBR cwnd",
+    "question": "How do TCP handshake and congestion control (CUBIC/BBR) work?",
+    "relevant_sources": [
+      "05_networking_http.md"
+    ],
+    "relevant_heading_substrings": [
+      "TCP Three-Way"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q19-tls13-0rtt",
+    "category": "exact",
+    "query": "TLS 1.3 1-RTT handshake Diffie-Hellman forward secrecy 0-RTT replay",
+    "question": "How does TLS 1.3 reduce handshake latency and guarantee forward secrecy?",
+    "relevant_sources": [
+      "05_networking_http.md"
+    ],
+    "relevant_heading_substrings": [
+      "TLS 1.3"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q20-dns-ttl",
+    "category": "exact",
+    "query": "recursive DNS resolution root TLD authoritative nameserver TTL",
+    "question": "How does recursive DNS resolution use root, TLD, and authoritative nameservers?",
+    "relevant_sources": [
+      "05_networking_http.md"
+    ],
+    "relevant_heading_substrings": [
+      "DNS Resolution"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q21-mvcc-ssi",
+    "category": "exact",
+    "query": "MVCC Snapshot Isolation write skew Serializable Snapshot Isolation SSI",
+    "question": "How does MVCC work and how does SSI prevent write skew?",
+    "relevant_sources": [
+      "06_databases_indexing.md"
+    ],
+    "relevant_heading_substrings": [
+      "MVCC"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q22-covering-index",
+    "category": "exact",
+    "query": "covering index index-only scan leftmost prefix rule",
+    "question": "What is a covering index and how does the leftmost prefix rule work?",
+    "relevant_sources": [
+      "06_databases_indexing.md"
+    ],
+    "relevant_heading_substrings": [
+      "Covering Indexes"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q23-zh-pagedattention",
+    "category": "bilingual",
+    "query": "PagedAttention 是如何解决 KV-Cache 显存碎片问题的？",
+    "question": "PagedAttention 是如何解决 KV-Cache 显存碎片问题的？",
+    "relevant_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ],
+    "relevant_heading_substrings": [
+      "PagedAttention"
+    ],
+    "language": "zh"
+  },
+  {
+    "case_id": "q24-zh-flashattention",
+    "category": "bilingual",
+    "query": "FlashAttention 为什么用 SRAM tiling 和 online softmax 避免写回 HBM？",
+    "question": "FlashAttention 为什么用 SRAM tiling 和 online softmax 避免写回 HBM？",
+    "relevant_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ],
+    "relevant_heading_substrings": [
+      "FlashAttention"
+    ],
+    "language": "zh"
+  },
+  {
+    "case_id": "q25-zh-lora-quant",
+    "category": "bilingual",
+    "query": "LoRA 低秩微调为什么不增加推理延迟？INT4 量化有什么作用？",
+    "question": "LoRA 低秩微调为什么不增加推理延迟？INT4 量化有什么作用？",
+    "relevant_sources": [
+      "07_bilingual_ai_infra_notes.md"
+    ],
+    "relevant_heading_substrings": [
+      "LoRA"
+    ],
+    "language": "zh"
+  },
+  {
+    "case_id": "q26-chunking-boundaries",
+    "category": "exact",
+    "query": "structure-aware chunking ATX headings fenced code blocks sliding-window overlap",
+    "question": "Why is structure-aware chunking better than fixed-character splitting?",
+    "relevant_sources": [
+      "03_llm_rag_architecture.md"
+    ],
+    "relevant_heading_substrings": [
+      "Structure-Aware Chunking"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q27-pdf-oauth-pkce",
+    "category": "pdf",
+    "query": "How does OAuth 2.0 PKCE protect public clients with code_verifier and code_challenge?",
+    "question": "How does OAuth 2.0 PKCE protect public clients against code interception?",
+    "relevant_sources": [
+      "08_security_auth_handbook.pdf"
+    ],
+    "relevant_heading_substrings": [
+      "Page 1"
+    ],
+    "filter_file_types": [
+      "pdf"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q28-pdf-argon2-ratelimit",
+    "category": "pdf",
+    "query": "Why use Argon2id for passwords and how does Token Bucket rate limiting differ from Sliding Window?",
+    "question": "Why use Argon2id for passwords and how does Token Bucket rate limiting differ from Sliding Window?",
+    "relevant_sources": [
+      "08_security_auth_handbook.pdf"
+    ],
+    "relevant_heading_substrings": [
+      "Page 3"
+    ],
+    "filter_file_types": [
+      "pdf"
+    ],
+    "language": "en"
+  },
+  {
+    "case_id": "q29-unanswerable-cooking",
+    "category": "unanswerable",
+    "query": "What oven temperature and baking duration are recommended for sourdough brioche?",
+    "question": "What oven temperature and baking duration are recommended for sourdough brioche?",
+    "unanswerable": true,
+    "language": "en"
+  },
+  {
+    "case_id": "q30-unanswerable-botany",
+    "category": "unanswerable",
+    "query": "Which soil pH range produces blue hydrangea blossoms in coastal climates?",
+    "question": "Which soil pH range produces blue hydrangea blossoms in coastal climates?",
+    "unanswerable": true,
+    "language": "en"
+  },
+  {
+    "case_id": "q31-unanswerable-sports",
+    "category": "unanswerable",
+    "query": "Who won the 1994 FIFA World Cup penalty shootout in Pasadena?",
+    "question": "Who won the 1994 FIFA World Cup penalty shootout in Pasadena?",
+    "unanswerable": true,
+    "language": "en"
+  },
+  {
+    "case_id": "q32-unanswerable-zh",
+    "category": "unanswerable",
+    "query": "西雅图派克市场哪家海鲜浓汤最有名？",
+    "question": "西雅图派克市场哪家海鲜浓汤最有名？",
+    "unanswerable": true,
+    "language": "zh"
+  }
+]

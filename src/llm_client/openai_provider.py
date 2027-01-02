@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 from openai import APIError, OpenAI
 
 from src.config.settings import RagSettings, get_settings
@@ -61,7 +63,7 @@ class OpenAILLMProvider:
         try:
             response = self._client.chat.completions.create(
                 model=model_f,
-                messages=messages,
+                messages=cast(Any, messages),
                 temperature=temperature_f,
                 max_tokens=max_tokens_i,
                 timeout=timeout_f,
