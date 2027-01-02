@@ -175,12 +175,28 @@ class EnhancedExtractiveGenerator:
                 lex_reranker = LexicalFallbackReranker()
                 lex_sq = lex_reranker.score(sq, sent_texts)
                 if plan.is_followup and plan.original_query.strip() != sq.strip():
-                    sem_sq = self._score_sentences_semantic(plan.original_query, sent_texts, embedding_provider)
                     lex_orig = lex_reranker.score(plan.original_query, sent_texts)
                     lex_sc = [0.75 * lo + 0.25 * lq for lo, lq in zip(lex_orig, lex_sq, strict=True)]
+                    sem_query = plan.original_query
                 else:
-                    sem_sq = self._score_sentences_semantic(sq, sent_texts, embedding_provider)
                     lex_sc = lex_sq
+                    sem_query = sq
+
+                # Fast path: skip neural sentence embedding on confident same-script lexical hits (<1ms)
+                is_cross_script = any(has_cjk(st) != q_is_cjk for st in sent_texts[:4])
+                need_semantic = is_cross_script or (max(lex_sc, default=0.0) < 0.35)
+                if need_semantic:
+                    top_k_idx = sorted(range(len(sent_texts)), key=lambda i: lex_sc[i], reverse=True)[:6]
+                    sub_texts = [sent_texts[i] for i in top_k_idx]
+                    sub_sem = self._score_sentences_semantic(sem_query, sub_texts, embedding_provider)
+                    if sub_sem is not None:
+                        sem_sq = [0.0] * len(sent_texts)
+                        for i_orig, sc_val in zip(top_k_idx, sub_sem, strict=True):
+                            sem_sq[i_orig] = sc_val
+                    else:
+                        sem_sq = None
+                else:
+                    sem_sq = None
 
                 if sem_sq is not None:
                     sent_scores = [

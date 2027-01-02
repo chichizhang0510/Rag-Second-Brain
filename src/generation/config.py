@@ -56,7 +56,7 @@ class GenerationConfig:
     crag_correct_threshold: float = 0.65
     crag_ambiguous_threshold: float = 0.20
     subquery_coverage_threshold: float = 0.20
-    crag_dense_support_threshold: float = 0.56
+    crag_dense_support_threshold: float = 0.60
     crag_margin_ratio_threshold: float = 3.0
     crag_low_rerank_floor: float = 0.025
 

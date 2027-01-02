@@ -63,15 +63,17 @@ def _is_multi_signal_sufficient(
     # Signal A: Strong multilingual dense similarity + clear reranker peak over background
     if (
         top_passage.dense_score >= config.crag_dense_support_threshold
-        and (margin_ratio >= config.crag_margin_ratio_threshold or margin >= 0.025)
+        and margin_ratio >= config.crag_margin_ratio_threshold
+        and margin >= 0.025
     ):
         return True
 
-    # Signal B: Multi-channel (dense + bm25/sparse) agreement with moderate rerank well above OOC noise
+    # Signal B: Multi-channel (dense + bm25/sparse) agreement with strong rerank peak over OOC noise
     if (
-        top_score >= 0.05
+        top_score >= 0.06
         and len(top_passage.channels) >= 2
-        and top_passage.dense_score >= 0.32
+        and top_passage.dense_score >= 0.42
+        and margin_ratio >= 2.0
     ):
         return True
 
