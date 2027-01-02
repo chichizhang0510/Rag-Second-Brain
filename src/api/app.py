@@ -42,6 +42,49 @@ _FAVICON_SVG = (
 def _has_cjk(text: str) -> bool:
     return any("\u4e00" <= ch <= "\u9fff" for ch in text)
 
+_SAMPLE_CORPUS_FILES = frozenset({
+    "01_distributed_systems.md",
+    "07_bilingual_ai_infra_notes.md",
+    "08_security_auth_handbook.pdf",
+})
+
+_SAMPLE_CORPUS_QUESTIONS: list[dict[str, str]] = [
+    {"label": "How does Raft elect a leader?", "query": "How does Raft elect a leader?"},
+    {"label": "KV Cache 如何加速推理？", "query": "KV Cache 是如何加速 Transformer 推理的？"},
+    {"label": "FlashAttention (EN↔中文)", "query": "How does FlashAttention reduce GPU memory traffic?"},
+    {"label": "Unanswerable demo", "query": "What is the best recipe for chocolate cake?"},
+]
+
+
+def _is_sample_corpus(kb_dir: Path, doc_paths: set[str]) -> bool:
+    return kb_dir.name == "sample_corpus" and bool(doc_paths & _SAMPLE_CORPUS_FILES)
+
+
+def _generate_corpus_suggestions(index: ChunkIndex, *, limit: int = 3) -> list[dict[str, str]]:
+    """Derive clean sample questions from the user's own indexed headings."""
+    seen: set[str] = set()
+    suggestions: list[dict[str, str]] = []
+    for chunk in index.chunks:
+        heading = (chunk.heading or "").strip()
+        if not heading or heading == "<no heading>":
+            continue
+        low = heading.lower()
+        if low.startswith("page ") or low.startswith("part ") or len(heading) < 3 or len(heading) > 48:
+            continue
+        if low in seen:
+            continue
+        seen.add(low)
+        if _has_cjk(heading):
+            q = f"笔记中关于「{heading}」的关键内容是什么？"
+            lbl = heading if len(heading) <= 20 else heading[:19] + "…"
+        else:
+            q = f"What do my notes say about {heading}?"
+            lbl = heading if len(heading) <= 28 else heading[:27] + "…"
+        suggestions.append({"label": lbl, "query": q})
+        if len(suggestions) >= limit:
+            break
+    return suggestions
+
 
 def _compute_true_relevance_labels(
     question: str,
@@ -344,6 +387,9 @@ def create_app(
                 empty_reason = f"Index is empty: found {unsupported_count} unsupported file(s), but no supported files ({exts}) in {state.kb_dir.name}."
             else:
                 empty_reason = f"Index is empty: no supported files ({exts}) found in {state.kb_dir.name}."
+        doc_rel_paths = {d.rel_path for d in docs}
+        is_sample = _is_sample_corpus(state.kb_dir, doc_rel_paths)
+        sample_questions = _SAMPLE_CORPUS_QUESTIONS if is_sample else _generate_corpus_suggestions(state.index)
         return {
             "kb_dir": str(state.kb_dir),
             "kb_name": state.kb_dir.name,
@@ -357,6 +403,8 @@ def create_app(
             "encoding_warnings": encoding_warnings,
             "is_empty": is_empty,
             "empty_reason": empty_reason,
+            "is_sample_corpus": is_sample,
+            "sample_questions": sample_questions,
             "staleness": {
                 "is_stale": stale.is_stale,
                 "added_count": stale.added_count,
