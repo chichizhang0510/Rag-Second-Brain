@@ -100,16 +100,41 @@ def _fuse_subquery_candidates(
 
 
 
-def _query_focused_snippet(query: str, heading_path: str, text: str, max_chars: int = 640) -> str:
-    """Build a compact query-focused passage window so cross-encoder never misses late-chunk facts."""
+def _query_focused_snippet(
+    query: str,
+    heading_path: str,
+    text: str,
+    *,
+    child_text: str = "",
+    max_chars: int = 1100,
+) -> str:
+    """Build a child-anchored, query-focused passage window so cross-encoder sees the matched child."""
     body = text.strip()
     prefix = f"{heading_path}\n" if heading_path else ""
-    budget = max(200, max_chars - len(prefix))
+    budget = max(240, max_chars - len(prefix))
     if len(body) <= budget:
         return f"{prefix}{body}"
+
+    # Anchor on the matched child chunk inside parent_text when available (crucial for cross-lingual & long notes)
+    child_clean = child_text.strip()
+    if child_clean and child_clean != body:
+        anchor = child_clean[:120]
+        pos = body.find(anchor)
+        if pos >= 0:
+            center_start = max(0, pos - max(0, (budget - len(child_clean)) // 2))
+            center_end = min(len(body), center_start + budget)
+            center_start = max(0, center_end - budget)
+            return f"{prefix}{body[center_start:center_end]}"
+        if len(child_clean) <= budget:
+            return f"{prefix}{child_clean}"
+        return f"{prefix}{child_clean[:budget]}"
+
     import re as _re
 
-    terms = [t.lower() for t in _re.findall(r"[A-Za-z0-9_]{3,}|[\u4e00-\u9fff]{2,}", query)]
+    en_terms = [t.lower() for t in _re.findall(r"[A-Za-z0-9_]{3,}", query)]
+    cjk_runs = _re.findall(r"[一-鿿]{2,}", query)
+    cjk_bigrams = [run[i : i + 2] for run in cjk_runs for i in range(len(run) - 1)]
+    terms = en_terms + cjk_bigrams
     if not terms:
         return f"{prefix}{body[:budget]}"
     low = body.lower()
@@ -123,7 +148,6 @@ def _query_focused_snippet(query: str, heading_path: str, text: str, max_chars: 
             best_hits = hits
             best_start = start
     return f"{prefix}{body[best_start : best_start + budget]}"
-
 
 def _interleave_subquery_candidates(
     per_query_lists: Sequence[Sequence[RetrievedCandidate]],
@@ -261,6 +285,7 @@ class RagPipeline:
         self,
         candidates: Sequence[RetrievedCandidate],
         rerank_scores: dict[str, float] | None = None,
+        rrf_scores: dict[str, float] | None = None,
     ) -> list[EvidencePassage]:
         evidence: list[EvidencePassage] = []
         for cand in candidates:
@@ -284,6 +309,10 @@ class RagPipeline:
                     start_line=rec.start_line,
                     end_line=rec.end_line,
                     source=rec.rel_path.rsplit("/", 1)[-1],
+                    dense_score=float(cand.dense_score or 0.0),
+                    bm25_score=float(cand.bm25_score or 0.0),
+                    rrf_score=float((rrf_scores or {}).get(rec.chunk_id, cand.score)),
+                    channels=tuple(cand.channels),
                 )
             )
         return evidence
@@ -300,7 +329,7 @@ class RagPipeline:
     ) -> tuple[list[RetrievedCandidate], list[EvidencePassage], float, float, bool]:
         do_rerank = self.settings.enable_rerank if enable_rerank is None else bool(enable_rerank)
         max_cands = max(top_k, self.settings.rerank_max_candidates)
-        pool_k = max_cands if do_rerank else max(top_k * 2, 10)
+        pool_k = max(max_cands * 2, 16) if do_rerank else max(top_k * 2, 10)
 
         t_ret0 = time.perf_counter()
         if query_override and query_override.strip():
@@ -322,20 +351,47 @@ class RagPipeline:
             for sq in search_queries
         ]
         eff_cands = max(max_cands, min(8, len(sub_queries) * 3)) if len(sub_queries) > 1 else max_cands
-        fused = _interleave_subquery_candidates(
+        fused_wide = _interleave_subquery_candidates(
             per_query_lists,
             rrf_k=self.settings.rrf_k,
-            limit=eff_cands,
+            limit=max(eff_cands * 2, 16),
         )
+        # Ensure top-3 highest-dense_score candidates enter the rerank pool so cross-lingual
+        # semantic hits are never starved out by same-language BM25+dense RRF double-counting.
+        if len(fused_wide) > eff_cands:
+            top_dense_cands = sorted(
+                fused_wide,
+                key=lambda c: float(c.dense_score or 0.0),
+                reverse=True,
+            )[:3]
+            picked = list(fused_wide[: max(1, eff_cands - 3)])
+            seen_cids = {c.chunk.chunk_id for c in picked}
+            for dc in top_dense_cands:
+                if dc.chunk.chunk_id not in seen_cids and len(picked) < eff_cands:
+                    picked.append(dc)
+                    seen_cids.add(dc.chunk.chunk_id)
+            for fc in fused_wide:
+                if fc.chunk.chunk_id not in seen_cids and len(picked) < eff_cands:
+                    picked.append(fc)
+                    seen_cids.add(fc.chunk.chunk_id)
+            fused = picked
+        else:
+            fused = fused_wide
         retrieval_ms = (time.perf_counter() - t_ret0) * 1000.0
 
         t_rr0 = time.perf_counter()
         reranked = False
         rerank_scores: dict[str, float] = {}
+        rrf_scores: dict[str, float] = {c.chunk.chunk_id: float(c.score) for c in fused}
         if do_rerank and fused and self._neural_reranker is not None:
             reranked = True
             passages = [
-                _query_focused_snippet(plan.resolved_query, c.chunk.heading_path, c.chunk.parent_text or c.chunk.text)
+                _query_focused_snippet(
+                    plan.resolved_query,
+                    c.chunk.heading_path,
+                    c.chunk.parent_text or c.chunk.text,
+                    child_text=c.chunk.text,
+                )
                 for c in fused
             ]
             # Run the cross-encoder exactly ONCE per query on the RRF-fused top-k pool
@@ -373,7 +429,7 @@ class RagPipeline:
             fused = fused[: max(top_k, self._base_gen_config.max_evidence_passages)]
         rerank_ms = (time.perf_counter() - t_rr0) * 1000.0
 
-        evidence = self._expand_to_evidence(fused, rerank_scores=rerank_scores)
+        evidence = self._expand_to_evidence(fused, rerank_scores=rerank_scores, rrf_scores=rrf_scores)
         return fused, evidence, retrieval_ms, rerank_ms, reranked
 
     def _build_generator(self, gen_mode: Literal["auto", "ollama", "extractive"]) -> AnswerGenerator:

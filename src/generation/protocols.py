@@ -52,6 +52,10 @@ class EvidencePassage:
     start_line: int = 0
     end_line: int = 0
     source: str = ""
+    dense_score: float = 0.0
+    bm25_score: float = 0.0
+    rrf_score: float = 0.0
+    channels: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,6 +73,10 @@ class NormalizedPassage:
     page_number: int | None
     start_line: int
     end_line: int
+    dense_score: float = 0.0
+    bm25_score: float = 0.0
+    rrf_score: float = 0.0
+    channels: tuple[str, ...] = ()
 
     @property
     def generation_text(self) -> str:
@@ -108,6 +116,14 @@ def normalize_candidate(candidate: Any, index: int = 0) -> NormalizedPassage:
     page_number = int(page_raw) if page_raw is not None else None
     start_line = int(get("start_line") or 0)
     end_line = int(get("end_line") or 0)
+    raw_dense = get("dense_score", 0.0)
+    dense_score = float(raw_dense) if raw_dense is not None else 0.0
+    raw_bm25 = get("bm25_score", 0.0)
+    bm25_score = float(raw_bm25) if raw_bm25 is not None else 0.0
+    raw_rrf = get("rrf_score", 0.0)
+    rrf_score = float(raw_rrf) if raw_rrf is not None else 0.0
+    raw_channels = get("channels", ())
+    channels = tuple(str(c) for c in raw_channels) if raw_channels else ()
 
     return NormalizedPassage(
         chunk_id=chunk_id,
@@ -121,6 +137,10 @@ def normalize_candidate(candidate: Any, index: int = 0) -> NormalizedPassage:
         page_number=page_number,
         start_line=start_line,
         end_line=end_line,
+        dense_score=dense_score,
+        bm25_score=bm25_score,
+        rrf_score=rrf_score,
+        channels=channels,
     )
 
 

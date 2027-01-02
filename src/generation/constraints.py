@@ -101,6 +101,17 @@ class ConstraintConflict:
     kind: Literal["numeric_mismatch", "entity_missing"]
 
 
+_COMPARISON_QUERY_RE = re.compile(
+    r"(?:\b(?:vs\.?|versus|compare|comparison|contrast|difference|differences|compared\s+to|rather\s+than)\b|"
+    r"对比|比较|区别|异同|相较于|相比|优缺点)",
+    re.IGNORECASE,
+)
+
+
+def _is_comparison_query(query: str) -> bool:
+    return bool(_COMPARISON_QUERY_RE.search(query))
+
+
 @dataclass(frozen=True, slots=True)
 class ConstraintCheckResult:
     """Aggregate result of checking query constraints against retrieved evidence."""
@@ -108,6 +119,7 @@ class ConstraintCheckResult:
     has_hard_conflict: bool
     conflicts: tuple[ConstraintConflict, ...]
     missing_by_subquery: dict[str, tuple[str, ...]]
+    soft_notes: tuple[str, ...] = ()
 
     def format_conflict_message(self, lang: Literal["en", "zh", "mixed"]) -> str:
         """Build a clear, honest mismatch explanation in the question's language."""
@@ -209,25 +221,48 @@ class ConstraintConflictChecker:
         seen_conflicts: set[tuple[str, str]] = set()
 
         # 1. Numeric/unit conflict check on resolved_query + plan.constraints
+        # Comparison-aware: when a comparison asks about multiple values for the same unit/protocol
+        # (e.g., "TLS 1.3 vs TLS 1.2") and at least one asked value IS in evidence while another is absent,
+        # emit a soft disclosure note instead of hard-killing the whole answer.
+        is_comparison = _is_comparison_query(plan.resolved_query) or _is_comparison_query(plan.original_query)
+        asked_by_unit: dict[str, list[tuple[str, str]]] = {}
         query_sources = [plan.resolved_query, *plan.constraints]
         for src in query_sources:
             for unit, asked_num, asked_surface in _extract_num_units(src):
-                ev_entries = ev_by_unit.get(unit)
-                if not ev_entries:
-                    continue
-                ev_nums = {n for n, _ in ev_entries}
-                if asked_num not in ev_nums:
-                    found_surface = ev_entries[0][1]
-                    key = ("numeric_mismatch", f"{unit}:{asked_num}")
-                    if key not in seen_conflicts:
-                        seen_conflicts.add(key)
-                        conflicts.append(
-                            ConstraintConflict(
-                                asked=asked_surface,
-                                found=found_surface,
-                                kind="numeric_mismatch",
-                            )
+                bucket = asked_by_unit.setdefault(unit, [])
+                if all(n != asked_num for n, _ in bucket):
+                    bucket.append((asked_num, asked_surface))
+
+        soft_notes: list[str] = []
+        for unit, asked_list in asked_by_unit.items():
+            ev_entries = ev_by_unit.get(unit)
+            if not ev_entries:
+                continue
+            ev_nums = {n for n, _ in ev_entries}
+            present_asked = [(n, surf) for n, surf in asked_list if n in ev_nums]
+            missing_asked = [(n, surf) for n, surf in asked_list if n not in ev_nums]
+            if not missing_asked:
+                continue
+            if (is_comparison or len(asked_list) >= 2) and present_asked:
+                covered_str = ", ".join(surf for _, surf in present_asked)
+                missing_str = ", ".join(surf for _, surf in missing_asked)
+                if plan.detected_lang == "zh":
+                    soft_notes.append(f"笔记中涵盖 {covered_str}，但未提到 {missing_str}。")
+                else:
+                    soft_notes.append(f"Your notes cover {covered_str}, but do not mention {missing_str}.")
+                continue
+            for asked_num, asked_surface in missing_asked:
+                found_surface = ev_entries[0][1]
+                key = ("numeric_mismatch", f"{unit}:{asked_num}")
+                if key not in seen_conflicts:
+                    seen_conflicts.add(key)
+                    conflicts.append(
+                        ConstraintConflict(
+                            asked=asked_surface,
+                            found=found_surface,
+                            kind="numeric_mismatch",
                         )
+                    )
 
         # 2. Explicit plan.constraints entity presence check
         sub_queries = plan.sub_queries or (plan.resolved_query,)
@@ -264,16 +299,31 @@ class ConstraintConflictChecker:
         has_numeric = any(c.kind == "numeric_mismatch" for c in conflicts)
         # For a single-query question, a missing explicit entity constraint is a hard conflict.
         # For multi-part queries, a missing entity only blocks its sub-query unless ALL sub-queries are missing entities.
-        has_all_entity_missing = (
-            len(sub_queries) == 1
-            and any(c.kind == "entity_missing" for c in conflicts)
-        ) or (
-            len(sub_queries) > 1
-            and all(bool(missing_by_subquery[sq]) for sq in sub_queries)
-        )
+        entity_conflicts = [c for c in conflicts if c.kind == "entity_missing"]
+        non_num_constraints = [c.strip() for c in plan.constraints if c.strip() and not _extract_num_units(c.strip())]
+        present_entities = [c for c in non_num_constraints if _term_present_in_text(c, combined_norm)]
+        if is_comparison and entity_conflicts and present_entities:
+            # Comparison with one side present in notes -> soft note instead of hard conflict
+            missing_str = ", ".join(c.asked for c in entity_conflicts)
+            if plan.detected_lang == "zh":
+                soft_notes.append(f"笔记中未提及 {missing_str}，以下仅基于笔记中已有内容作答。")
+            else:
+                soft_notes.append(f"Your notes do not mention {missing_str}; the answer below covers what is in your notes.")
+            conflicts = [c for c in conflicts if c.kind != "entity_missing"]
+            missing_by_subquery = {sq: [] for sq in sub_queries}
+            has_all_entity_missing = False
+        else:
+            has_all_entity_missing = (
+                len(sub_queries) == 1
+                and any(c.kind == "entity_missing" for c in conflicts)
+            ) or (
+                len(sub_queries) > 1
+                and all(bool(missing_by_subquery[sq]) for sq in sub_queries)
+            )
 
         return ConstraintCheckResult(
             has_hard_conflict=has_numeric or has_all_entity_missing,
             conflicts=tuple(conflicts),
             missing_by_subquery={sq: tuple(vals) for sq, vals in missing_by_subquery.items() if vals},
+            soft_notes=tuple(soft_notes),
         )

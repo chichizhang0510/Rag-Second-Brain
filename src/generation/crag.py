@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import statistics
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -43,8 +44,42 @@ def deduplicate_passages(passages: list[NormalizedPassage]) -> list[NormalizedPa
     return [best_by_parent[k] for k in order]
 
 
+def _is_multi_signal_sufficient(
+    top_score: float,
+    scores: list[float],
+    top_passage: NormalizedPassage,
+    config: GenerationConfig,
+) -> bool:
+    """Calibrated multi-signal sufficiency check combining reranker score, margin, dense sim, and hybrid agreement."""
+    if top_score >= config.crag_ambiguous_threshold:
+        return True
+    if top_score < config.crag_low_rerank_floor:
+        return False
+
+    median_score = statistics.median(scores) if len(scores) >= 3 else (min(scores) if scores else 0.0)
+    margin = top_score - median_score
+    margin_ratio = top_score / max(median_score, 1e-4)
+
+    # Signal A: Strong multilingual dense similarity + clear reranker peak over background
+    if (
+        top_passage.dense_score >= config.crag_dense_support_threshold
+        and (margin_ratio >= config.crag_margin_ratio_threshold or margin >= 0.025)
+    ):
+        return True
+
+    # Signal B: Multi-channel (dense + bm25/sparse) agreement with moderate rerank well above OOC noise
+    if (
+        top_score >= 0.05
+        and len(top_passage.channels) >= 2
+        and top_passage.dense_score >= 0.32
+    ):
+        return True
+
+    return False
+
+
 class CRAGRouter:
-    """Three-way CRAG evidence router using reranker scores and per-sub-query coverage."""
+    """Three-way CRAG evidence router using calibrated multi-signal sufficiency and per-sub-query coverage."""
 
     def __init__(self, config: GenerationConfig) -> None:
         self.config = config
@@ -98,29 +133,49 @@ class CRAGRouter:
                 else:
                     sq_scores[sq] = [max(0.0, min(1.0, float(s))) for s in reranker.score(sq, scoring_texts)]
 
-        # Determine per-sub-query coverage
-        sub_query_coverage: dict[str, bool] = {}
-        for sq in sub_queries:
-            if missing_map.get(sq):
-                sub_query_coverage[sq] = False
-                continue
-            best_sq = max(sq_scores[sq]) if sq_scores[sq] else 0.0
-            sub_query_coverage[sq] = best_sq >= self.config.subquery_coverage_threshold
-
         # Combine main score and best sub-query score for each passage
         effective_scores: list[float] = []
         for idx in range(len(deduped)):
             best_sq_for_p = max(sq_scores[sq][idx] for sq in sub_queries)
             effective_scores.append(max(main_scores[idx], best_sq_for_p))
 
-        top_score = max(effective_scores) if effective_scores else 0.0
+        best_idx = max(range(len(deduped)), key=lambda i: effective_scores[i])
+        top_score = effective_scores[best_idx]
+        top_sufficient = _is_multi_signal_sufficient(
+            top_score, effective_scores, deduped[best_idx], self.config
+        )
+
+        # Determine per-sub-query coverage
+        sub_query_coverage: dict[str, bool] = {}
+        for sq in sub_queries:
+            if missing_map.get(sq):
+                sub_query_coverage[sq] = False
+                continue
+            sq_list = sq_scores[sq]
+            if not sq_list:
+                sub_query_coverage[sq] = False
+                continue
+            sq_best_i = max(range(len(sq_list)), key=lambda i: sq_list[i])
+            best_sq = sq_list[sq_best_i]
+            if best_sq >= self.config.subquery_coverage_threshold:
+                sub_query_coverage[sq] = True
+            elif len(sub_queries) == 1 and top_sufficient:
+                sub_query_coverage[sq] = True
+            else:
+                sub_query_coverage[sq] = _is_multi_signal_sufficient(
+                    best_sq, sq_list, deduped[sq_best_i], self.config
+                )
+
         uncovered = tuple(sq for sq in sub_queries if not sub_query_coverage[sq])
         any_covered = any(sub_query_coverage.values())
 
         # Select passages with per-sub-query quota first so every covered sub-query is represented
         chosen_indices: list[int] = []
         seen_idx: set[int] = set()
-        floor = max(0.15, self.config.crag_ambiguous_threshold * 0.6)
+        floor = min(
+            max(0.08, self.config.crag_ambiguous_threshold * 0.5),
+            top_score * 0.85 if top_sufficient else self.config.crag_ambiguous_threshold,
+        )
 
         for sq in sub_queries:
             if not sub_query_coverage[sq]:
@@ -128,7 +183,9 @@ class CRAGRouter:
             ranked_sq = sorted(range(len(deduped)), key=lambda i: sq_scores[sq][i], reverse=True)
             added_for_sq = 0
             for idx in ranked_sq:
-                if sq_scores[sq][idx] < floor:
+                if sq_scores[sq][idx] < floor and added_for_sq > 0:
+                    break
+                if sq_scores[sq][idx] < self.config.crag_low_rerank_floor:
                     break
                 if idx not in seen_idx:
                     seen_idx.add(idx)
@@ -147,9 +204,8 @@ class CRAGRouter:
                     seen_idx.add(idx)
                     chosen_indices.append(idx)
 
-        # Always keep at least top-1 if above abstain floor
-        if not chosen_indices and top_score >= self.config.crag_ambiguous_threshold:
-            best_idx = max(range(len(deduped)), key=lambda i: effective_scores[i])
+        # Always keep at least top-1 if multi-signal sufficiency passed
+        if not chosen_indices and top_sufficient:
             chosen_indices.append(best_idx)
 
         # Order selected passages by descending effective score
@@ -166,12 +222,15 @@ class CRAGRouter:
                 key=lambda i: sq_scores[sq][i],
                 reverse=True,
             )
-            sub_query_best_passages[sq] = tuple(
+            picked = tuple(
                 orig_to_sel[i] for i in ranked_sel if sq_scores[sq][i] >= floor
             )[:3]
+            if not picked and sub_query_coverage[sq] and ranked_sel:
+                picked = (orig_to_sel[ranked_sel[0]],)
+            sub_query_best_passages[sq] = picked
 
         # Three-way CRAG decision
-        if top_score < self.config.crag_ambiguous_threshold or not any_covered or not selected_passages:
+        if not top_sufficient or not any_covered or not selected_passages:
             route: CRAGRoute = "incorrect"
         elif top_score >= self.config.crag_correct_threshold and not uncovered:
             route = "correct"

@@ -64,7 +64,7 @@ class QueryPlanner:
         detected_lang = detect_language(q)
         constraints = extract_constraints(q)
         turns = normalize_history(history)
-        followup = bool(turns) and is_followup_question(q)
+        followup = bool(turns) and is_followup_question(q, history=turns)
         multipart = looks_multipart(q)
 
         # Standalone single questions skip rewriting completely (~0 ms)

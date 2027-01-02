@@ -56,7 +56,17 @@ _ZH_PRONOUN_RE = re.compile(
 )
 
 _EN_ELLIPTIC_PREFIX_RE = re.compile(r"^(?:and\s+|what about\s+|how about\s+)", re.IGNORECASE)
-_ZH_ELLIPTIC_RE = re.compile(r"^那.{1,16}呢[？?]?$")
+_ZH_ELLIPTIC_RE = re.compile(r"^(?:那|如果|要是)?.{1,18}呢[？?]?$")
+_ZH_IMPLICIT_FOLLOWUP_RE = re.compile(
+    r"(?:会怎样|会怎么样|怎么办|怎么处理|怎么解决|如何处理|如何优化|怎么优化|"
+    r"时间复杂度|空间复杂度|优缺点|局限性|有什么限制|适用场景|什么时候失效|为什么不行|呢[？?]?$)"
+)
+_EN_IMPLICIT_FOLLOWUP_RE = re.compile(
+    r"^(?:what\s+if|how\s+if|when\s+does|time\s+complexity|space\s+complexity|"
+    r"any\s+(?:drawbacks?|limitations?|trade-?offs?|caveats?)|"
+    r"pros\s+and\s+cons|worst\s+case|best\s+case|edge\s+cases?)",
+    re.IGNORECASE,
+)
 
 # Atomic "X and Y" phrases that should NOT be split into sub-queries
 _ATOMIC_AND_PAIRS = frozenset({
@@ -143,7 +153,10 @@ def _has_cjk(text: str) -> bool:
     return any("\u4e00" <= ch <= "\u9fff" for ch in text)
 
 
-def is_followup_question(question: str) -> bool:
+def is_followup_question(
+    question: str,
+    history: tuple[ConversationTurn, ...] = (),
+) -> bool:
     """Return True if the question depends on prior conversation context."""
     q = question.strip()
     if not q:
@@ -163,6 +176,8 @@ def is_followup_question(question: str) -> bool:
             return True
         if _ZH_ELLIPTIC_RE.match(q):
             return True
+        if history and len(q) <= 18 and _ZH_IMPLICIT_FOLLOWUP_RE.search(q):
+            return True
         return False
 
     words = q.split()
@@ -173,6 +188,8 @@ def is_followup_question(question: str) -> bool:
         stripped = _EN_DUMMY_IT_RE.sub("", q)
         if _EN_PRONOUN_RE.search(stripped):
             return True
+    if history and len(words) <= 10 and _EN_IMPLICIT_FOLLOWUP_RE.search(q):
+        return True
     return False
 
 
@@ -226,7 +243,7 @@ def _extract_primary_subject(turn: ConversationTurn) -> str:
             return f"{m_in.group(1).strip()}中的{m_in.group(2).strip()}"
         m_what = re.search(r"^(?:什么是|请问)?(.{2,24}?)(?:是什么|怎么实现|如何工作|有什么作用|的原理|的时间复杂度|的空间复杂度)", q)
         if m_what:
-            cand = m_what.group(1).strip(" ？?，,的")
+            cand = m_what.group(1).strip(" ？?，,的是")
             if cand and not _ZH_PRONOUN_RE.search(cand):
                 return cand
 
@@ -427,11 +444,14 @@ def _resolve_followup(query: str, history: tuple[ConversationTurn, ...], lang: D
             flags=re.IGNORECASE,
         )
 
-    # Elliptic prefix ("What about space complexity?" / "And worst case?")
+    # Elliptic prefix ("What about space complexity?" / "And how does Prim's algorithm differ?")
     if _EN_ELLIPTIC_PREFIX_RE.match(q):
         tail = _EN_ELLIPTIC_PREFIX_RE.sub("", q).strip(" ?.!")
         if is_zh:
             return f"{primary}的{tail}是什么？"
+        if re.match(r"^(?:how|what|why|when|where|which|does|do|is|are)\b", tail, re.IGNORECASE):
+            cap_tail = tail[0].upper() + tail[1:] if tail else tail
+            return f"{cap_tail} compared to {primary}?"
         return f"What is {tail} for {primary}?"
 
     return f"{q} regarding {primary}"

@@ -215,6 +215,13 @@ class AnswerGenerator:
                 latency_ms=latency_ms,
             )
 
+        if constraint_result is not None and constraint_result.soft_notes:
+            extra_notes = " ".join(constraint_result.soft_notes)
+            if extra_notes not in draft_answer:
+                draft_answer = f"{draft_answer.rstrip()} {extra_notes}"
+                if on_token is not None:
+                    on_token(f" {extra_notes}")
+
         # 4. Sentence-level attribution guard & citation compaction
         t_ver = time.perf_counter()
         has_any_conflict = bool(constraint_result and constraint_result.conflicts)
