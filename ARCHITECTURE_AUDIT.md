@@ -1,5 +1,7 @@
 # Architecture & Modernization Audit — Rag-Second-Brain
 
+> Historical audit of the original Markdown-only, BM25 pipeline. The current implementation is described in [README.md](README.md).
+
 **Scope:** ingestion/chunking, embedding/indexing, retrieval, generation, CLI, dependencies, repository hygiene, evaluation readiness.  
 **Baseline:** `main` @ M1 (Markdown chunking → BM25-only retrieve → prompt augment → OpenAI-compatible chat).  
 **Target:** 2026 production-grade modular RAG with hybrid retrieval, citations, and a measurable evaluation harness.
