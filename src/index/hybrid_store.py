@@ -14,8 +14,11 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import os
 import re
 import sqlite3
+import threading
+import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -33,7 +36,14 @@ from src.embeddings.protocol import (
     QueryDocumentEmbeddingProvider,
     SparseEmbeddingProvider,
 )
-from src.ingest.pipeline import compute_file_sha256, ingest_file, iter_supported_files
+from src.index.store import DocumentSummary, StalenessReport, SyncStats
+from src.ingest.pipeline import (
+    EncodingWarning,
+    SkippedFile,
+    compute_file_sha256,
+    ingest_file_records,
+    iter_supported_files,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -181,40 +191,30 @@ def _build_fts_query(query: str) -> str:
 
 
 def _default_file_chunker(path: Path, rel_path: str, doc_sha256: str) -> list[ChunkRecord]:
-    """Fallback adapter using the existing ingest_file pipeline to emit ChunkRecords."""
-    doc_sha8 = doc_sha256[:8]
-    doc = ingest_file(path, kb_dir=path.parent)
-    legacy_chunks = doc.chunks
-    records: list[ChunkRecord] = []
-    seen_headings = list(dict.fromkeys(c.heading for c in legacy_chunks if c.heading))
-    siblings = tuple(seen_headings[:16])
-
-    for idx, c in enumerate(legacy_chunks):
-        ft: Literal["md", "txt", "pdf"] = (
-            c.file_type if c.file_type in {"md", "txt", "pdf"} else "txt"  # type: ignore[assignment]
-        )
-        parent_id = f"{doc_sha8}:{idx}"
-        chunk_id = f"{doc_sha8}:{idx}:0"
-        heading_path = c.heading_path or c.heading or rel_path
-        contextual_header = f"{rel_path} > {heading_path}" if heading_path != rel_path else rel_path
-        records.append(
+    """Default chunker using Track A AST parent-child chunker and PyMuPDF4LLM for PDFs."""
+    records, _enc_warning = ingest_file_records(path, kb_dir=path.parent)
+    if rel_path != path.name:
+        return [
             ChunkRecord(
-                chunk_id=chunk_id,
-                parent_id=parent_id,
+                chunk_id=r.chunk_id,
+                parent_id=r.parent_id,
                 rel_path=rel_path,
-                file_type=ft,
-                heading_path=heading_path,
-                contextual_header=contextual_header,
-                text=c.text,
-                parent_text=c.text,
-                sibling_headings=siblings,
-                content_kind="prose",
-                page_number=c.page,
-                start_line=c.start_line,
-                end_line=c.end_line,
-                tags=tuple(c.tags),
+                file_type=r.file_type,
+                heading_path=r.heading_path,
+                contextual_header=r.contextual_header.replace(r.rel_path, rel_path, 1)
+                if r.contextual_header.startswith(r.rel_path)
+                else r.contextual_header,
+                text=r.text,
+                parent_text=r.parent_text,
+                sibling_headings=r.sibling_headings,
+                content_kind=r.content_kind,
+                page_number=r.page_number,
+                start_line=r.start_line,
+                end_line=r.end_line,
+                tags=r.tags,
             )
-        )
+            for r in records
+        ]
     return records
 
 
@@ -315,6 +315,8 @@ class SQLiteHybridIndexStore:
         self.sparse_weight = float(sparse_weight)
         self.use_sparse = bool(use_sparse)
         self._chunker: ChunkerFn = chunker or _default_file_chunker
+        self._custom_chunker: bool = chunker is not None
+        self._lock = threading.RLock()
         self._vector_index: UsearchIndex | None = None
         self.index_version: str = self._load_or_init_version()
 
@@ -326,8 +328,9 @@ class SQLiteHybridIndexStore:
 
     def _connect(self) -> sqlite3.Connection:
         self.index_dir.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self.db_path))
+        conn = sqlite3.connect(str(self.db_path), timeout=30.0, check_same_thread=False)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA busy_timeout=30000;")
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         conn.execute("PRAGMA foreign_keys=ON;")
@@ -378,7 +381,9 @@ class SQLiteHybridIndexStore:
 
     def _save_vector_index(self, idx: UsearchIndex) -> None:
         self.index_dir.mkdir(parents=True, exist_ok=True)
-        idx.save(str(self.usearch_path))
+        tmp_path = self.index_dir / f".vectors.{os.getpid()}.{threading.get_ident()}.tmp"
+        idx.save(str(tmp_path))
+        os.replace(str(tmp_path), str(self.usearch_path))
         self._vector_index = idx
 
     def _embed_docs(
@@ -651,15 +656,123 @@ class SQLiteHybridIndexStore:
         """Remove documents and all of their chunks, FTS entries, parents, and vectors."""
         if not rel_paths:
             return 0
-        with self._connect() as conn:
+        with self._lock, self._connect() as conn:
             vec_index = self._load_vector_index()
             removed = self._delete_rel_paths_in_tx(conn, rel_paths, vec_index)
             self._update_meta(conn)
             self._save_vector_index(vec_index)
         return removed
 
-    def sync(self, kb_dir: str) -> dict[str, int]:
-        """Incrementally synchronize the hybrid index with files in kb_dir using SHA-256."""
+    def exists(self) -> bool:
+        """Return True if the SQLite hybrid index has been initialized."""
+        return self.db_path.is_file()
+
+    def count_chunks(self) -> int:
+        """Return total number of indexed child chunks."""
+        if not self.db_path.is_file():
+            return 0
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT COUNT(*) AS n FROM chunks").fetchone()
+            return int(row["n"]) if row else 0
+
+    def __len__(self) -> int:
+        return self.count_chunks()
+
+    def get_meta(self) -> dict[str, str]:
+        """Return key-value metadata stored in the hybrid index."""
+        if not self.db_path.is_file():
+            return {}
+        with self._lock, self._connect() as conn:
+            rows = conn.execute("SELECT key, value FROM meta").fetchall()
+            return {str(r["key"]): str(r["value"]) for r in rows}
+
+    def list_documents(self) -> list[DocumentSummary]:
+        """Return indexed document summaries with aggregated tags."""
+        if not self.db_path.is_file():
+            return []
+        with self._lock, self._connect() as conn:
+            doc_rows = conn.execute(
+                "SELECT rel_path, sha256, file_type, chunk_count, indexed_at "
+                "FROM documents ORDER BY rel_path"
+            ).fetchall()
+            tag_rows = conn.execute(
+                "SELECT rel_path, tags_json FROM chunks"
+            ).fetchall()
+        tags_by_doc: dict[str, set[str]] = {}
+        for tr in tag_rows:
+            rel = str(tr["rel_path"])
+            try:
+                parsed = json.loads(tr["tags_json"])
+            except Exception:
+                parsed = []
+            if parsed:
+                tags_by_doc.setdefault(rel, set()).update(str(t) for t in parsed)
+        return [
+            DocumentSummary(
+                rel_path=str(r["rel_path"]),
+                file_type=str(r["file_type"]),
+                tags=tuple(sorted(tags_by_doc.get(str(r["rel_path"]), set()))),
+                chunk_count=int(r["chunk_count"]),
+                sha256=str(r["sha256"]),
+                indexed_at=str(r["indexed_at"]),
+            )
+            for r in doc_rows
+        ]
+
+    def list_chunks(self, *, limit: int | None = None) -> list[ChunkRecord]:
+        """Return indexed ChunkRecords (optionally capped) for diagnostics or suggestions."""
+        if not self.db_path.is_file():
+            return []
+        sql = (
+            "SELECT c.*, COALESCE(p.text, c.text) AS resolved_parent_text "
+            "FROM chunks c LEFT JOIN parents p ON p.parent_id = c.parent_id "
+            "ORDER BY c.key ASC"
+        )
+        params: tuple[object, ...] = ()
+        if limit is not None and limit > 0:
+            sql += " LIMIT ?"
+            params = (int(limit),)
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+            return [_row_to_chunk_record(r, str(r["resolved_parent_text"])) for r in rows]
+
+    def check_staleness(self, kb_dir: str | Path) -> StalenessReport:
+        """Compare on-disk files in kb_dir against indexed SHA-256 hashes."""
+        root = Path(kb_dir).resolve()
+        if not root.is_dir():
+            return StalenessReport(is_stale=False, added_count=0, modified_count=0, removed_count=0)
+        disk_files = {
+            p.relative_to(root).as_posix(): p
+            for p in iter_supported_files(root)
+        }
+        existing: dict[str, str] = {}
+        if self.db_path.is_file():
+            with self._lock, self._connect() as conn:
+                existing = {
+                    str(r["rel_path"]): str(r["sha256"])
+                    for r in conn.execute("SELECT rel_path, sha256 FROM documents").fetchall()
+                }
+        added = len(set(disk_files) - set(existing))
+        removed = len(set(existing) - set(disk_files))
+        modified = 0
+        for rel in set(disk_files) & set(existing):
+            if compute_file_sha256(disk_files[rel]) != existing[rel]:
+                modified += 1
+        return StalenessReport(
+            is_stale=bool(added or modified or removed),
+            added_count=added,
+            modified_count=modified,
+            removed_count=removed,
+        )
+
+    def sync_detailed(
+        self,
+        kb_dir: str | Path,
+        *,
+        force_rebuild: bool = False,
+    ) -> SyncStats:
+        """Thread-safe incremental sync with atomic vector swap, returning rich SyncStats."""
+        t0 = time.perf_counter()
         root = Path(kb_dir).resolve()
         if not root.is_dir():
             raise FileNotFoundError(f"Knowledge base directory not found: {root}")
@@ -669,15 +782,19 @@ class SQLiteHybridIndexStore:
             rel = path.relative_to(root).as_posix()
             disk_files[rel] = path
 
+        disk_hashes = {rel: compute_file_sha256(abs_path) for rel, abs_path in disk_files.items()}
+
         now_iso = datetime.now(timezone.utc).isoformat()
         added = 0
         updated = 0
         unchanged = 0
         removed = 0
         embedded = 0
+        skipped: list[SkippedFile] = []
+        encoding_warnings: list[EncodingWarning] = []
 
-        with self._connect() as conn:
-            full_rebuild = not self._meta_matches(conn)
+        with self._lock, self._connect() as conn:
+            full_rebuild = bool(force_rebuild) or not self._meta_matches(conn)
             if full_rebuild:
                 conn.execute("DELETE FROM chunks_fts")
                 conn.execute("DELETE FROM chunks")
@@ -698,12 +815,27 @@ class SQLiteHybridIndexStore:
                 removed = len(removed_paths)
 
             for rel_path, abs_path in sorted(disk_files.items()):
-                sha = compute_file_sha256(abs_path)
+                sha = disk_hashes[rel_path]
                 if not full_rebuild and existing.get(rel_path) == sha:
                     unchanged += 1
                     continue
 
-                records = self._chunker(abs_path, rel_path, sha)
+                try:
+                    if self._custom_chunker:
+                        records = self._chunker(abs_path, rel_path, sha)
+                        enc_warn = None
+                    else:
+                        records, enc_warn = ingest_file_records(abs_path, kb_dir=root)
+                    if enc_warn:
+                        encoding_warnings.append(EncodingWarning(rel_path=rel_path, warning=enc_warn))
+                except Exception as exc:
+                    reason = str(exc) or exc.__class__.__name__
+                    logger.warning("Skipping unreadable file %s: %s", rel_path, reason)
+                    skipped.append(SkippedFile(rel_path=rel_path, reason=reason))
+                    if rel_path in existing:
+                        self._delete_rel_paths_in_tx(conn, [rel_path], vec_index)
+                    continue
+
                 if rel_path in existing:
                     self._delete_rel_paths_in_tx(conn, [rel_path], vec_index)
                     updated += 1
@@ -718,39 +850,63 @@ class SQLiteHybridIndexStore:
                     file_type = ext if ext in {"md", "txt", "pdf"} else "txt"  # type: ignore[assignment]
 
                 conn.execute(
-                    """
-                    INSERT INTO documents(rel_path, sha256, mtime, file_type, chunk_count, indexed_at)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(rel_path) DO UPDATE SET
-                        sha256 = excluded.sha256,
-                        mtime = excluded.mtime,
-                        file_type = excluded.file_type,
-                        chunk_count = excluded.chunk_count,
-                        indexed_at = excluded.indexed_at
-                    """,
+                    "INSERT INTO documents(rel_path, sha256, mtime, file_type, chunk_count, indexed_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(rel_path) DO UPDATE SET "
+                    "sha256 = excluded.sha256, mtime = excluded.mtime, "
+                    "file_type = excluded.file_type, chunk_count = excluded.chunk_count, "
+                    "indexed_at = excluded.indexed_at",
                     (rel_path, sha, abs_path.stat().st_mtime, file_type, len(records), now_iso),
                 )
 
+            conn.execute(
+                "INSERT INTO meta(key, value) VALUES('skipped_files_json', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (json.dumps([{"rel_path": s.rel_path, "reason": s.reason} for s in skipped], ensure_ascii=False),),
+            )
+            conn.execute(
+                "INSERT INTO meta(key, value) VALUES('encoding_warnings_json', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (json.dumps([{"rel_path": w.rel_path, "warning": w.warning} for w in encoding_warnings], ensure_ascii=False),),
+            )
             self._update_meta(conn)
             self._save_vector_index(vec_index)
             total_files = int(conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0])
             total_chunks = int(conn.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
 
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        return SyncStats(
+            added_files=added,
+            updated_files=updated,
+            unchanged_files=unchanged,
+            removed_files=removed,
+            total_files=total_files,
+            total_chunks=total_chunks,
+            embedded_chunks=embedded,
+            elapsed_ms=elapsed_ms,
+            rebuilt_all=full_rebuild,
+            skipped_files=tuple(skipped),
+            encoding_warnings=tuple(encoding_warnings),
+        )
+
+    def sync(self, kb_dir: str | Path, *, force_rebuild: bool = False) -> dict[str, int]:
+        """Incrementally synchronize the hybrid index with files in kb_dir using SHA-256."""
+        stats = self.sync_detailed(kb_dir, force_rebuild=force_rebuild)
         return {
-            "added": added,
-            "updated": updated,
-            "unchanged": unchanged,
-            "removed": removed,
-            "total_files": total_files,
-            "total_chunks": total_chunks,
-            "embedded_chunks": embedded,
+            "added": stats.added_files,
+            "updated": stats.updated_files,
+            "unchanged": stats.unchanged_files,
+            "removed": stats.removed_files,
+            "total_files": stats.total_files,
+            "total_chunks": stats.total_chunks,
+            "embedded_chunks": stats.embedded_chunks,
         }
 
     def get_parent(self, parent_id: str) -> ChunkRecord | None:
         """Retrieve the parent block as a ChunkRecord by parent_id."""
         if not self.db_path.is_file():
             return None
-        with self._connect() as conn:
+        with self._lock, self._connect() as conn:
             row = conn.execute(
                 "SELECT * FROM parents WHERE parent_id = ?", (parent_id,)
             ).fetchone()
@@ -939,21 +1095,23 @@ class SQLiteHybridIndexStore:
 
         pool_k = max(top_k * 2, 40) if norm_mode == "hybrid" else top_k
 
-        with self._connect() as conn:
-            if norm_mode == "bm25":
+        if norm_mode == "bm25":
+            with self._lock, self._connect() as conn:
                 bm25_hits = self._search_bm25(conn, query, top_k, filters)
-                return [
-                    RetrievedCandidate(
-                        chunk=rec,
-                        score=score,
-                        channels=("bm25",),
-                        bm25_score=score,
-                        rank=i,
-                    )
-                    for i, (rec, score) in enumerate(bm25_hits, start=1)
-                ]
+            return [
+                RetrievedCandidate(
+                    chunk=rec,
+                    score=score,
+                    channels=("bm25",),
+                    bm25_score=score,
+                    rank=i,
+                )
+                for i, (rec, score) in enumerate(bm25_hits, start=1)
+            ]
 
-            q_vec, q_sparse = self._embed_query(query)
+        q_vec, q_sparse = self._embed_query(query)
+
+        with self._lock, self._connect() as conn:
             if norm_mode == "dense":
                 dense_hits = self._search_dense(conn, q_vec, top_k, filters)
                 return [
