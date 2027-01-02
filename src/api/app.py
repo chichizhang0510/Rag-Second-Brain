@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Literal
 
@@ -235,6 +236,7 @@ class QueryResponse(BaseModel):
     generation_ms: float
     total_ms: float
     citations: list[CitationOut]
+    low_confidence_candidates: list[CitationOut] = Field(default_factory=list)
 
 
 def to_grounded_answer(resp: QueryResponse) -> GroundedAnswer:
@@ -368,35 +370,64 @@ def _pipeline_result_to_response(req: QueryRequest, result: PipelineResult) -> Q
             )
         cited_indices.append(idx)
 
-    # Append uncited top retrieved passages up to req.top_k so the UI source panel stays informative
-    for cand in result.candidates:
-        if len(citation_outs) >= req.top_k:
-            break
-        rec = cand.chunk
-        if rec.chunk_id in seen_chunk_ids:
-            continue
-        seen_chunk_ids.add(rec.chunk_id)
-        idx = len(citation_outs) + 1
-        citation_outs.append(
-            CitationOut(
-                index=idx,
-                chunk_id=rec.chunk_id,
-                source=rec.rel_path.rsplit("/", 1)[-1],
-                rel_path=rec.rel_path,
-                heading_path=rec.heading_path,
-                start_line=rec.start_line,
-                end_line=rec.end_line,
-                score=round(cand.score, 4),
-                relevance=_relevance_label(cand.score, abstained=grounded.abstained, is_cited=False),
-                cited=False,
-                channels=list(cand.channels),
-                file_type=rec.file_type,
-                tags=list(rec.tags),
-                page=rec.page_number,
-                snippet=clean_text_for_display(rec.text, max_chars=420),
-                full_text=clean_text_for_display(rec.parent_text or rec.text),
+    low_confidence_outs: list[CitationOut] = []
+    if grounded.abstained:
+        # On abstention, never attach irrelevant passages as citations; expose separately for diagnostics.
+        citation_outs = []
+        cited_indices = []
+        for cand in result.candidates[: req.top_k]:
+            rec = cand.chunk
+            idx = len(low_confidence_outs) + 1
+            low_confidence_outs.append(
+                CitationOut(
+                    index=idx,
+                    chunk_id=rec.chunk_id,
+                    source=rec.rel_path.rsplit("/", 1)[-1],
+                    rel_path=rec.rel_path,
+                    heading_path=rec.heading_path,
+                    start_line=rec.start_line,
+                    end_line=rec.end_line,
+                    score=round(cand.score, 4),
+                    relevance=_relevance_label(cand.score, abstained=True, is_cited=False),
+                    cited=False,
+                    channels=list(cand.channels),
+                    file_type=rec.file_type,
+                    tags=list(rec.tags),
+                    page=rec.page_number,
+                    snippet=clean_text_for_display(rec.text, max_chars=420),
+                    full_text=clean_text_for_display(rec.parent_text or rec.text),
+                )
             )
-        )
+    else:
+        # Append uncited top retrieved passages up to req.top_k so the UI source panel stays informative
+        for cand in result.candidates:
+            if len(citation_outs) >= req.top_k:
+                break
+            rec = cand.chunk
+            if rec.chunk_id in seen_chunk_ids:
+                continue
+            seen_chunk_ids.add(rec.chunk_id)
+            idx = len(citation_outs) + 1
+            citation_outs.append(
+                CitationOut(
+                    index=idx,
+                    chunk_id=rec.chunk_id,
+                    source=rec.rel_path.rsplit("/", 1)[-1],
+                    rel_path=rec.rel_path,
+                    heading_path=rec.heading_path,
+                    start_line=rec.start_line,
+                    end_line=rec.end_line,
+                    score=round(cand.score, 4),
+                    relevance=_relevance_label(cand.score, abstained=False, is_cited=False),
+                    cited=False,
+                    channels=list(cand.channels),
+                    file_type=rec.file_type,
+                    tags=list(rec.tags),
+                    page=rec.page_number,
+                    snippet=clean_text_for_display(rec.text, max_chars=420),
+                    full_text=clean_text_for_display(rec.parent_text or rec.text),
+                )
+            )
 
     ver = verify_citations(grounded.answer, num_sources=len(citation_outs))
     strength = "none" if grounded.abstained else grounded.evidence_level
@@ -427,6 +458,7 @@ def _pipeline_result_to_response(req: QueryRequest, result: PipelineResult) -> Q
         generation_ms=result.generation_ms,
         total_ms=result.total_ms,
         citations=citation_outs,
+        low_confidence_candidates=low_confidence_outs,
     )
 
 
@@ -496,6 +528,7 @@ def create_app(
     embedding_provider: EmbeddingProvider | None = None,
     embedding_model_id: str | None = None,
     settings: RagSettings | None = None,
+    warmup: bool = False,
 ) -> FastAPI:
     cfg = settings or get_settings()
     repo_root = cfg.repo_root
@@ -523,10 +556,17 @@ def create_app(
         settings=cfg,
     )
 
+    @asynccontextmanager
+    async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if warmup:
+            state.pipeline.warmup()
+        yield
+
     app = FastAPI(
         title="Rag-Second-Brain API",
         version="2.0.0",
         description="Local-first bilingual hybrid RAG over Markdown, PDF, and text notes.",
+        lifespan=_lifespan,
     )
     app.state.rag = state
 

@@ -227,6 +227,14 @@ class CrossEncoderReranker:
                     probs.append(sigmoid(float(row[-1])))
         return probs
 
+    def warmup(self) -> float:
+        """Preload the ONNX reranker session so the first user query avoids cold-start latency."""
+        import time as _time
+
+        t0 = _time.perf_counter()
+        self.score("warmup", ["warmup"])
+        return round((_time.perf_counter() - t0) * 1000.0, 2)
+
     def score(self, query: str, passages: Sequence[str]) -> list[float]:
         """Return calibrated [0.0, 1.0] relevance probabilities for (query, passage) pairs.
 

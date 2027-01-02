@@ -516,6 +516,7 @@ def _cmd_serve(args: argparse.Namespace) -> int:
         index_dir=Path(args.index_dir).expanduser().resolve(),
         embedding_provider=provider,
         embedding_model_id=model_id,
+        warmup=bool(getattr(args, "warmup", True)),
     )
     uvicorn.run(app, host=args.host, port=args.port)
     return 0
@@ -607,6 +608,12 @@ def build_rag_parser() -> argparse.ArgumentParser:
     _add_common(p_serve)
     p_serve.add_argument("--host", default="127.0.0.1")
     p_serve.add_argument("--port", type=int, default=8000)
+    p_serve.add_argument(
+        "--warmup",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="Preload embedder and cross-encoder reranker at server startup (default: enabled).",
+    )
     p_serve.set_defaults(func=_cmd_serve)
 
     return parser

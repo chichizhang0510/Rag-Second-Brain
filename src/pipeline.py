@@ -432,6 +432,26 @@ class RagPipeline:
         evidence = self._expand_to_evidence(fused, rerank_scores=rerank_scores, rrf_scores=rrf_scores)
         return fused, evidence, retrieval_ms, rerank_ms, reranked
 
+    def warmup(self) -> dict[str, float]:
+        """Preload embedding provider and neural reranker at server startup to eliminate cold-start spikes."""
+        timings: dict[str, float] = {}
+        t_emb = time.perf_counter()
+        try:
+            self.store.embedding_provider.embed(["warmup"])
+        except Exception:
+            pass
+        timings["embedder_ms"] = round((time.perf_counter() - t_emb) * 1000.0, 2)
+
+        t_rr = time.perf_counter()
+        if self._neural_reranker is not None:
+            try:
+                self._neural_reranker.warmup()
+            except Exception:
+                pass
+        timings["reranker_ms"] = round((time.perf_counter() - t_rr) * 1000.0, 2)
+        timings["total_ms"] = round(timings["embedder_ms"] + timings["reranker_ms"], 2)
+        return timings
+
     def _build_generator(self, gen_mode: Literal["auto", "ollama", "extractive"]) -> AnswerGenerator:
         gen_cfg = replace(
             self._base_gen_config,
