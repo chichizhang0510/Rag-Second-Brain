@@ -363,8 +363,8 @@ class RagPipeline:
                 fused_wide,
                 key=lambda c: float(c.dense_score or 0.0),
                 reverse=True,
-            )[:3]
-            picked = list(fused_wide[: max(1, eff_cands - 3)])
+            )[:1]
+            picked = list(fused_wide[: max(1, eff_cands - 1)])
             seen_cids = {c.chunk.chunk_id for c in picked}
             for dc in top_dense_cands:
                 if dc.chunk.chunk_id not in seen_cids and len(picked) < eff_cands:

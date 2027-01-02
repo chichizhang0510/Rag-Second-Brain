@@ -59,6 +59,7 @@ _CAMEL_CASE_RE = re.compile(r"\b[A-Z][a-z]+[A-Z][A-Za-z0-9]*\b")
 
 _ACRONYM_RE = re.compile(r"\b[A-Z]{2,}(?:[0-9]+)?\b")
 
+_SNAKE_IDENT_RE = re.compile(r"\b[a-z][a-z0-9]{1,20}(?:_[a-z0-9]{2,20})+\b")
 _TITLE_PHRASE_RE = re.compile(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b")
 
 _EN_STOP_ACRONYMS = frozenset({
@@ -238,4 +239,5 @@ def extract_constraints(text: str) -> tuple[str, ...]:
     for match in _ZH_TECH_RE.finditer(text):
         found.append(match.group(0))
 
+    found.extend(m.group(0) for m in _SNAKE_IDENT_RE.finditer(text))
     return _dedupe_constraints(found)

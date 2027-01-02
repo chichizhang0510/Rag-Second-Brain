@@ -214,11 +214,17 @@ class SentenceAttributionGuard:
                 best_source_score = max(passage_scores[i - 1] for i in valid_indices)
                 out_sent = ensure_terminal_punctuation(sent)
             else:
-                # Sentence omitted [n]: check focused windows across passages and attach best citation
-                focused_all = [_focused_window(clean_sent, txt) for txt in passage_texts]
-                all_scores = [max(0.0, min(1.0, float(s))) for s in reranker.score(clean_sent, focused_all)]
-                best_pos = max(range(len(all_scores)), key=lambda i: all_scores[i])
-                best_attr = all_scores[best_pos]
+                # Sentence omitted [n]: check fast verbatim containment first (<0.1ms) before any CE call
+                cont_scores = [_verbatim_or_containment_score(clean_sent, p.generation_text) for p in passages]
+                best_cont_pos = max(range(len(cont_scores)), key=lambda i: cont_scores[i])
+                if cont_scores[best_cont_pos] >= 0.78:
+                    best_pos = best_cont_pos
+                    best_attr = cont_scores[best_pos]
+                else:
+                    focused_all = [_focused_window(clean_sent, txt, max_chars=360) for txt in passage_texts]
+                    all_scores = [max(0.0, min(1.0, float(s))) for s in reranker.score(clean_sent, focused_all)]
+                    best_pos = max(range(len(all_scores)), key=lambda i: all_scores[i])
+                    best_attr = all_scores[best_pos]
                 best_source_score = passage_scores[best_pos]
                 valid_indices = [best_pos + 1]
                 out_sent = ensure_terminal_punctuation(f"{clean_sent} [{best_pos + 1}]")
