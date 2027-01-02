@@ -49,6 +49,10 @@ class LexicalOverlapReranker:
                     start_line=hit.start_line,
                     end_line=hit.end_line,
                     channels=hit.channels + ("rerank",),
+                    file_type=hit.file_type,
+                    tags=hit.tags,
+                    page=hit.page,
+                    rel_path=hit.rel_path,
                 )
             )
         return out

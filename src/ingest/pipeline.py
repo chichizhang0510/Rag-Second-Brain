@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass
+import logging
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from src.chunking.chunk_build import append_no_heading_chunks
@@ -12,6 +13,8 @@ from src.chunking.types import Chunk
 from src.ingest.frontmatter import parse_frontmatter
 from src.ingest.pdf_loader import split_pdf_file
 from src.ingest.text_loader import split_text_file
+
+logger = logging.getLogger(__name__)
 
 SUPPORTED_EXTENSIONS: frozenset[str] = frozenset({".md", ".markdown", ".pdf", ".txt"})
 
@@ -25,6 +28,12 @@ class IngestedDocument:
     file_type: str
     tags: tuple[str, ...]
     chunks: list[Chunk]
+
+
+@dataclass(frozen=True)
+class SkippedFile:
+    rel_path: str
+    reason: str
 
 
 def compute_file_sha256(path: Path) -> str:
@@ -108,7 +117,7 @@ def ingest_file(
 
     sha = compute_file_sha256(path)
     mtime = path.stat().st_mtime
-    rel_path = str(path.relative_to(kb_dir)) if kb_dir is not None else path.name
+    rel_path = path.relative_to(kb_dir).as_posix() if kb_dir is not None else path.name
 
     if suffix in {".md", ".markdown"}:
         file_type = "md"
@@ -136,6 +145,8 @@ def ingest_file(
             content_hash=sha[:16],
         )
 
+    chunks = [replace(c, rel_path=rel_path) for c in chunks]
+
     return IngestedDocument(
         rel_path=rel_path,
         abs_path=path.resolve(),
@@ -147,19 +158,44 @@ def ingest_file(
     )
 
 
+def ingest_directory_with_errors(
+    kb_dir: Path,
+    *,
+    max_chunk_chars: int | None = 1800,
+    overlap_chars: int = 200,
+) -> tuple[list[IngestedDocument], list[SkippedFile]]:
+    """Ingest all supported files under kb_dir, skipping corrupt/unreadable files."""
+    kb_dir = kb_dir.resolve()
+    docs: list[IngestedDocument] = []
+    skipped: list[SkippedFile] = []
+    for path in iter_supported_files(kb_dir):
+        rel = path.relative_to(kb_dir).as_posix()
+        try:
+            docs.append(
+                ingest_file(
+                    path,
+                    kb_dir=kb_dir,
+                    max_chunk_chars=max_chunk_chars,
+                    overlap_chars=overlap_chars,
+                )
+            )
+        except Exception as exc:
+            reason = str(exc) or exc.__class__.__name__
+            logger.warning("Skipping unreadable file %s: %s", rel, reason)
+            skipped.append(SkippedFile(rel_path=rel, reason=reason))
+    return docs, skipped
+
+
 def ingest_directory(
     kb_dir: Path,
     *,
     max_chunk_chars: int | None = 1800,
     overlap_chars: int = 200,
 ) -> list[IngestedDocument]:
-    """Ingest all supported files recursively from kb_dir."""
-    return [
-        ingest_file(
-            p,
-            kb_dir=kb_dir,
-            max_chunk_chars=max_chunk_chars,
-            overlap_chars=overlap_chars,
-        )
-        for p in iter_supported_files(kb_dir)
-    ]
+    """Ingest all supported files under kb_dir (resilient to corrupt files)."""
+    docs, _skipped = ingest_directory_with_errors(
+        kb_dir,
+        max_chunk_chars=max_chunk_chars,
+        overlap_chars=overlap_chars,
+    )
+    return docs

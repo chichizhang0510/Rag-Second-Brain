@@ -20,3 +20,4 @@ class Chunk:
     tags: tuple[str, ...] = ()
     page: int | None = None
     content_hash: str = ""
+    rel_path: str = ""

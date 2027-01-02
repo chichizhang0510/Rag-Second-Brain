@@ -39,6 +39,7 @@ def build_citations(hits: list[RetrievalHit]) -> list[Citation]:
             heading_path=hit.heading_path,
             start_line=hit.start_line,
             end_line=hit.end_line,
+            rel_path=hit.rel_path or hit.source,
         )
         for i, hit in enumerate(hits, start=1)
     ]
@@ -66,6 +67,10 @@ def build_context_section(hits: list[RetrievalHit], options: AugmentOptions) -> 
                 start_line=hit.start_line,
                 end_line=hit.end_line,
                 channels=hit.channels,
+                file_type=hit.file_type,
+                tags=hit.tags,
+                page=hit.page,
+                rel_path=hit.rel_path,
             ),
             i,
             include_score=options.include_score_in_context,
@@ -83,7 +88,6 @@ def build_context_section(hits: list[RetrievalHit], options: AugmentOptions) -> 
         lines.append(f"... ({dropped} hits omitted due to context budget)")
         lines.append("")
 
-    # Note: kept tracks budget survivors for callers that rebuild citations separately.
     _ = kept
     return "\n".join(lines)
 

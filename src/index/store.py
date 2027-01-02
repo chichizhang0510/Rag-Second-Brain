@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import time
 from dataclasses import dataclass
@@ -15,7 +16,14 @@ from numpy.typing import NDArray
 from src.chunking.types import Chunk
 from src.embeddings.protocol import EmbeddingProvider
 from src.index.corpus import ChunkIndex
-from src.ingest.pipeline import compute_file_sha256, ingest_file, iter_supported_files
+from src.ingest.pipeline import (
+    SkippedFile,
+    compute_file_sha256,
+    ingest_file,
+    iter_supported_files,
+)
+
+logger = logging.getLogger(__name__)
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -62,6 +70,7 @@ class SyncStats:
     embedded_chunks: int
     elapsed_ms: float
     rebuilt_all: bool = False
+    skipped_files: tuple[SkippedFile, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -72,6 +81,14 @@ class DocumentSummary:
     chunk_count: int
     sha256: str
     indexed_at: str
+
+
+@dataclass(frozen=True)
+class StalenessReport:
+    is_stale: bool
+    added_count: int
+    modified_count: int
+    removed_count: int
 
 
 class PersistentIndexStore:
@@ -119,6 +136,55 @@ class PersistentIndexStore:
                 for r in rows
             ]
 
+    def check_staleness(self, kb_dir: Path) -> StalenessReport:
+        """Fast mtime + path check to detect unindexed changes on disk."""
+        kb_dir = kb_dir.resolve()
+        if not kb_dir.is_dir():
+            return StalenessReport(is_stale=False, added_count=0, modified_count=0, removed_count=0)
+        disk_files = {p.relative_to(kb_dir).as_posix(): p for p in iter_supported_files(kb_dir)}
+        if not self.exists():
+            return StalenessReport(
+                is_stale=bool(disk_files),
+                added_count=len(disk_files),
+                modified_count=0,
+                removed_count=0,
+            )
+        with self._connect() as conn:
+            indexed = {
+                r["rel_path"]: float(r["mtime"])
+                for r in conn.execute("SELECT rel_path, mtime FROM documents").fetchall()
+            }
+            skipped_raw = conn.execute("SELECT value FROM meta WHERE key = 'skipped_files_json'").fetchone()
+            skipped_paths: set[str] = set()
+            if skipped_raw:
+                try:
+                    skipped_paths = {item["rel_path"] for item in json.loads(skipped_raw["value"])}
+                except Exception:
+                    skipped_paths = set()
+
+        added = 0
+        modified = 0
+        for rel, path in disk_files.items():
+            if rel in skipped_paths:
+                continue
+            prev_mtime = indexed.get(rel)
+            if prev_mtime is None:
+                added += 1
+            else:
+                try:
+                    cur_mtime = path.stat().st_mtime
+                except OSError:
+                    continue
+                if abs(cur_mtime - prev_mtime) > 1e-3:
+                    modified += 1
+        removed = len(set(indexed) - set(disk_files))
+        return StalenessReport(
+            is_stale=(added + modified + removed) > 0,
+            added_count=added,
+            modified_count=modified,
+            removed_count=removed,
+        )
+
     def sync_directory(
         self,
         kb_dir: Path,
@@ -134,7 +200,7 @@ class PersistentIndexStore:
         t0 = time.perf_counter()
         kb_dir = kb_dir.resolve()
         files = iter_supported_files(kb_dir)
-        disk_rel_to_path = {str(p.relative_to(kb_dir)): p for p in files}
+        disk_rel_to_path = {p.relative_to(kb_dir).as_posix(): p for p in files}
 
         with self._connect() as conn:
             meta = {r["key"]: r["value"] for r in conn.execute("SELECT key, value FROM meta").fetchall()}
@@ -173,6 +239,7 @@ class PersistentIndexStore:
                         tags=tuple(json.loads(r["tags_json"])),
                         page=int(r["page"]) if r["page"] is not None else None,
                         content_hash=r["content_hash"],
+                        rel_path=r["rel_path"],
                     )
                     vec = old_vectors[pos] if (old_vectors is not None and pos < len(old_vectors)) else None
                     existing_chunks_by_rel.setdefault(r["rel_path"], []).append((chunk, vec))
@@ -181,6 +248,7 @@ class PersistentIndexStore:
             updated = 0
             unchanged = 0
             removed = len(set(existing_docs) - set(disk_rel_to_path))
+            skipped: list[SkippedFile] = []
 
             now_iso = datetime.now(timezone.utc).isoformat()
             new_doc_rows: list[tuple[str, str, str, float, str, str, int, str]] = []
@@ -191,10 +259,17 @@ class PersistentIndexStore:
 
             for rel_path in sorted(disk_rel_to_path):
                 path = disk_rel_to_path[rel_path]
-                sha = compute_file_sha256(path)
+                try:
+                    sha = compute_file_sha256(path)
+                except OSError as exc:
+                    reason = str(exc) or exc.__class__.__name__
+                    logger.warning("Skipping unreadable file %s: %s", rel_path, reason)
+                    skipped.append(SkippedFile(rel_path=rel_path, reason=reason))
+                    continue
+
                 prev_sha = existing_docs.get(rel_path)
 
-                if not model_changed and prev_sha == sha and rel_path in existing_chunks_by_rel:
+                if not model_changed and prev_sha == sha:
                     unchanged += 1
                     doc_row = conn.execute(
                         "SELECT rel_path, abs_path, sha256, mtime, file_type, tags_json, chunk_count, indexed_at "
@@ -214,7 +289,7 @@ class PersistentIndexStore:
                                 doc_row["indexed_at"],
                             )
                         )
-                    for chunk, vec in existing_chunks_by_rel[rel_path]:
+                    for chunk, vec in existing_chunks_by_rel.get(rel_path, ()):
                         idx = len(final_chunks)
                         final_chunks.append((rel_path, chunk))
                         final_vectors.append(vec)
@@ -225,17 +300,24 @@ class PersistentIndexStore:
                             )
                     continue
 
+                try:
+                    doc = ingest_file(
+                        path,
+                        kb_dir=kb_dir,
+                        max_chunk_chars=max_chunk_chars,
+                        overlap_chars=overlap_chars,
+                    )
+                except Exception as exc:
+                    reason = str(exc) or exc.__class__.__name__
+                    logger.warning("Skipping corrupt or unreadable file %s: %s", rel_path, reason)
+                    skipped.append(SkippedFile(rel_path=rel_path, reason=reason))
+                    continue
+
                 if prev_sha is None:
                     added += 1
                 else:
                     updated += 1
 
-                doc = ingest_file(
-                    path,
-                    kb_dir=kb_dir,
-                    max_chunk_chars=max_chunk_chars,
-                    overlap_chars=overlap_chars,
-                )
                 new_doc_rows.append(
                     (
                         doc.rel_path,
@@ -265,7 +347,6 @@ class PersistentIndexStore:
                 for slot, vec in zip(chunks_to_embed_indices, new_vecs, strict=True):
                     final_vectors[slot] = vec
 
-            # Persist atomically inside SQLite transaction
             conn.execute("DELETE FROM documents")
             conn.execute("DELETE FROM chunks")
             conn.executemany(
@@ -274,7 +355,6 @@ class PersistentIndexStore:
                 new_doc_rows,
             )
 
-            # Deduplicate chunk_ids if two files in different subdirs share a stem
             seen_ids: dict[str, int] = {}
             chunk_rows = []
             for pos, (rel_path, c) in enumerate(final_chunks):
@@ -315,6 +395,9 @@ class PersistentIndexStore:
                 "updated_at": now_iso,
                 "total_chunks": str(len(final_chunks)),
                 "total_files": str(len(new_doc_rows)),
+                "skipped_files_json": json.dumps(
+                    [{"rel_path": s.rel_path, "reason": s.reason} for s in skipped]
+                ),
             }
             conn.executemany(
                 "INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)",
@@ -322,7 +405,6 @@ class PersistentIndexStore:
             )
             conn.commit()
 
-        # Save contiguous vector matrix
         if embedding_provider is not None:
             if final_chunks:
                 mat = np.vstack([v for v in final_vectors if v is not None]).astype(np.float32)
@@ -343,6 +425,7 @@ class PersistentIndexStore:
             embedded_chunks=embedded_count,
             elapsed_ms=elapsed_ms,
             rebuilt_all=model_changed,
+            skipped_files=tuple(skipped),
         )
 
     def load_index(self, *, embedding_provider: EmbeddingProvider | None = None) -> ChunkIndex:
@@ -364,6 +447,7 @@ class PersistentIndexStore:
                 tags=tuple(json.loads(r["tags_json"])),
                 page=int(r["page"]) if r["page"] is not None else None,
                 content_hash=r["content_hash"],
+                rel_path=r["rel_path"],
             )
             for r in rows
         ]
