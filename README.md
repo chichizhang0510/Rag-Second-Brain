@@ -50,36 +50,48 @@ Attribution & Constraint Verifier (src/generation/attribution.py, constraints.py
 
 ### 1. Install dependencies (Python 3.12+)
 
+Run all commands from the repository root on macOS or Linux. Choose one installation method:
+
+**With uv**
+
 ```bash
-uv sync --extra dev
-# Or with pip:
-python -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+uv sync --extra dev --python ">=3.12"
+source .venv/bin/activate
 ```
+
+**With pip (Python 3.12 or newer)**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e ".[dev]"
+```
+
+The activated environment provides the `rag` command used below. Run `rag --help` to list all subcommands.
 
 ### 2. Index and query via CLI
 
 ```bash
-# Index the bundled sample corpus (or pass --kb /path/to/your/notes)
-rag-brain index --kb sample_corpus
+# Index the bundled sample corpus (or pass --kb-dir /path/to/your/notes)
+rag index --kb-dir sample_corpus
 
 # Ask a single grounded question (extractive mode by default)
-rag-brain ask "What are the key differences between BM25 and dense vector retrieval?" --kb sample_corpus
+rag ask "What are the key differences between BM25 and dense vector retrieval?" --kb-dir sample_corpus
 
 # Ask using a local Ollama model (requires ollama serve and e.g. ollama pull qwen3:4b)
-OLLAMA_MODEL=qwen3:4b OLLAMA_DISABLE_THINKING=false rag-brain ask "What is RAG?" --kb sample_corpus --llm ollama
+OLLAMA_MODEL=qwen3:4b OLLAMA_DISABLE_THINKING=false rag ask "What is RAG?" --kb-dir sample_corpus --llm ollama
 
 # Interactive multi-turn chat
-rag-brain chat --kb sample_corpus
+rag chat --kb-dir sample_corpus
 
 # Inspect index statistics
-rag-brain stats --kb sample_corpus
+rag stats
 ```
 
 ### 3. Launch Web UI & FastAPI Server
 
 ```bash
-rag-brain serve --kb sample_corpus --host 127.0.0.1 --port 8000
+rag serve --kb-dir sample_corpus --host 127.0.0.1 --port 8000
 # Open http://127.0.0.1:8000
 ```
 
